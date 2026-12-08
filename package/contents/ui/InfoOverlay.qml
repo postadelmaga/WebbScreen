@@ -27,10 +27,11 @@ Item {
     readonly property real padding: Kirigami.Units.largeSpacing
     readonly property real margin: Kirigami.Units.gridUnit * 2
     readonly property real maxContentWidth:
-        Math.min(overlay.width - Kirigami.Units.gridUnit * 6, Kirigami.Units.gridUnit * 24)
+        Math.max(0, Math.min(overlay.width - Kirigami.Units.gridUnit * 6, Kirigami.Units.gridUnit * 24))
 
     Rectangle {
         id: card
+        visible: overlay.maxContentWidth > 0 && overlay.height > 0
 
         // Placed by coordinate, not by anchor. An anchor cannot be cleared
         // from a binding — assigning undefined to one is refused rather than

@@ -18,10 +18,19 @@ Kirigami.FormLayout {
 
     twinFormLayouts: parentLayout
     property alias formLayout: root
+    property var configDialog
+    property var wallpaperConfiguration
 
     readonly property string domain: "plasma_wallpaper_org.kde.webbscreen"
+    readonly property var activeConfiguration:
+        root.wallpaperConfiguration || (root.configDialog ? root.configDialog.wallpaperConfiguration : null)
+    readonly property string lastStatusMessage:
+        root.activeConfiguration && root.activeConfiguration.LastStatusMessage
+            ? String(root.activeConfiguration.LastStatusMessage)
+            : ""
 
     property alias cfg_SourceNasaScience: nasaScienceCheck.checked
+    property alias cfg_SourceNasaRoman: nasaRomanCheck.checked
     property alias cfg_SourceEsa: esaCheck.checked
     property alias cfg_SourceJwstApi: jwstCheck.checked
     property alias cfg_JwstApiKey: jwstKeyField.text
@@ -44,6 +53,30 @@ Kirigami.FormLayout {
     property alias cfg_ShowInfoOverlay: overlayCheck.checked
     property alias cfg_ShowInfoDescription: overlayDescriptionCheck.checked
     property int cfg_InfoOverlayCorner
+
+    function syncCombo(combo, value, fallbackIndex) {
+        if (!combo) {
+            return;
+        }
+        const index = combo.indexOfValue(value);
+        combo.currentIndex = index >= 0 ? index : fallbackIndex;
+    }
+
+    onCfg_UpdateModeChanged: syncCombo(modeCombo, cfg_UpdateMode, 0)
+    onCfg_UpdateIntervalSecondsChanged: syncCombo(intervalCombo, cfg_UpdateIntervalSeconds, 8)
+    onCfg_CheckIntervalMinutesChanged: syncCombo(checkCombo, cfg_CheckIntervalMinutes, 1)
+    onCfg_SelectionChanged: syncCombo(selectionCombo, cfg_Selection, 0)
+    onCfg_FillModeChanged: syncCombo(fillModeCombo, cfg_FillMode, 0)
+    onCfg_InfoOverlayCornerChanged: syncCombo(cornerCombo, cfg_InfoOverlayCorner, 1)
+
+    /* ------------------------------------------------------------ status */
+
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        type: Kirigami.MessageType.Error
+        visible: root.lastStatusMessage.length > 0
+        text: i18nd(root.domain, "Last error: %1", root.lastStatusMessage)
+    }
 
     /* ------------------------------------------------------------ sources */
 
@@ -71,6 +104,20 @@ Kirigami.FormLayout {
         spacing: Kirigami.Units.smallSpacing
 
         QQC2.CheckBox {
+            id: nasaRomanCheck
+            text: i18nd(root.domain, "NASA Science — Roman releases (science.nasa.gov)")
+        }
+
+        Kirigami.ContextualHelpButton {
+            toolTipText: i18nd(root.domain,
+                "Official wide-field science imagery from the Nancy Grace Roman Space Telescope on science.nasa.gov (STScI).")
+        }
+    }
+
+    RowLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.CheckBox {
             id: esaCheck
             text: i18nd(root.domain, "ESA/Webb gallery (esawebb.org)")
         }
@@ -84,7 +131,7 @@ Kirigami.FormLayout {
     QQC2.CheckBox {
         id: jwstCheck
         text: i18nd(root.domain, "jwstapi.com (raw MAST previews)")
-        enabled: jwstKeyField.text.trim().length > 0
+        enabled: jwstCheck.checked || jwstKeyField.text.trim().length > 0
     }
 
     QQC2.TextField {
@@ -92,6 +139,14 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: i18nd(root.domain, "jwstapi.com key:")
         Layout.preferredWidth: Kirigami.Units.gridUnit * 16
         placeholderText: i18nd(root.domain, "Required for that source")
+    }
+
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        type: Kirigami.MessageType.Warning
+        visible: !nasaScienceCheck.checked && !nasaRomanCheck.checked && !esaCheck.checked
+                 && !(jwstCheck.checked && jwstKeyField.text.trim().length > 0)
+        text: i18nd(root.domain, "Enable at least one image source to fetch new wallpapers.")
     }
 
     /* ------------------------------------------------------------ updates */
@@ -111,7 +166,7 @@ Kirigami.FormLayout {
             { label: i18nd(root.domain, "Only when a new image is published"), value: 1 },
             { label: i18nd(root.domain, "Manually, from the desktop menu"), value: 2 }
         ]
-        Component.onCompleted: currentIndex = indexOfValue(root.cfg_UpdateMode)
+        Component.onCompleted: root.syncCombo(modeCombo, root.cfg_UpdateMode, 0)
         onActivated: root.cfg_UpdateMode = currentValue
     }
 
@@ -138,16 +193,13 @@ Kirigami.FormLayout {
                 { label: i18nd(root.domain, "1 day"), value: 86400 },
                 { label: i18nd(root.domain, "1 week"), value: 604800 }
             ]
-            Component.onCompleted: {
-                const index = indexOfValue(root.cfg_UpdateIntervalSeconds);
-                currentIndex = index >= 0 ? index : 8;
-            }
+            Component.onCompleted: root.syncCombo(intervalCombo, root.cfg_UpdateIntervalSeconds, 8)
             onActivated: root.cfg_UpdateIntervalSeconds = currentValue
         }
 
         Kirigami.ContextualHelpButton {
             toolTipText: i18nd(root.domain,
-                "Rotating moves through the images already fetched, so a short interval costs one download per change and does not re-query the sources. They are polled separately, on the interval below. You can also advance by hand at any time: right click the desktop and pick “Next Webb Image”.")
+                "Rotating moves through the images already fetched, so a short interval costs one download per change and does not re-query the sources. They are polled separately, on the interval below. You can also advance by hand at any time: right click the desktop and pick “Next Wallpaper Image”.")
         }
     }
 
@@ -172,10 +224,7 @@ Kirigami.FormLayout {
             { label: i18nd(root.domain, "6 hours"), value: 360 },
             { label: i18nd(root.domain, "1 day"), value: 1440 }
         ]
-        Component.onCompleted: {
-            const index = indexOfValue(root.cfg_CheckIntervalMinutes);
-            currentIndex = index >= 0 ? index : 1;
-        }
+        Component.onCompleted: root.syncCombo(checkCombo, root.cfg_CheckIntervalMinutes, 1)
         onActivated: root.cfg_CheckIntervalMinutes = currentValue
     }
 
@@ -189,7 +238,7 @@ Kirigami.FormLayout {
             { label: i18nd(root.domain, "A random image"), value: 1 },
             { label: i18nd(root.domain, "Always the most recent image"), value: 2 }
         ]
-        Component.onCompleted: currentIndex = indexOfValue(root.cfg_Selection)
+        Component.onCompleted: root.syncCombo(selectionCombo, root.cfg_Selection, 0)
         onActivated: root.cfg_Selection = currentValue
     }
 
@@ -266,6 +315,7 @@ Kirigami.FormLayout {
     QQC2.SpinBox {
         id: cacheCountSpin
         Kirigami.FormData.label: i18nd(root.domain, "Keep on disk:")
+        enabled: shell.available
         from: 1
         to: 200
         textFromValue: (value, locale) => i18ndp(root.domain, "%1 image", "%1 images", value)
@@ -291,10 +341,7 @@ Kirigami.FormLayout {
             { label: i18ndc(root.domain, "@item:inlistbox", "Centered"), value: Image.Pad },
             { label: i18ndc(root.domain, "@item:inlistbox", "Tiled"), value: Image.Tile }
         ]
-        Component.onCompleted: {
-            const index = indexOfValue(root.cfg_FillMode);
-            currentIndex = index >= 0 ? index : 0;
-        }
+        Component.onCompleted: root.syncCombo(fillModeCombo, root.cfg_FillMode, 0)
         onActivated: root.cfg_FillMode = currentValue
     }
 
@@ -335,7 +382,7 @@ Kirigami.FormLayout {
             { label: i18nd(root.domain, "Top left"), value: 2 },
             { label: i18nd(root.domain, "Top right"), value: 3 }
         ]
-        Component.onCompleted: currentIndex = indexOfValue(root.cfg_InfoOverlayCorner)
+        Component.onCompleted: root.syncCombo(cornerCombo, root.cfg_InfoOverlayCorner, 1)
         onActivated: root.cfg_InfoOverlayCorner = currentValue
     }
 
@@ -352,7 +399,12 @@ Kirigami.FormLayout {
 
         QQC2.Label {
             id: cacheLabel
-            text: i18nd(root.domain, "Stored in ~/.cache/webbscreen")
+            property string statusOverride: ""
+            text: statusOverride.length > 0
+                ? statusOverride
+                : (shell.available
+                   ? i18nd(root.domain, "Stored in ~/.cache/webbscreen")
+                   : i18nd(root.domain, "Local disk cache unavailable (streaming directly)"))
         }
 
         QQC2.Button {
@@ -361,7 +413,7 @@ Kirigami.FormLayout {
             enabled: shell.available
             onClicked: {
                 shell.run(Commands.clearCacheCommand(), function (result) {
-                    cacheLabel.text = result.code === 0
+                    cacheLabel.statusOverride = result.code === 0
                         ? i18nd(root.domain, "Cache emptied")
                         : i18nd(root.domain, "Could not empty the cache");
                 });

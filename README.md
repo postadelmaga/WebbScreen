@@ -1,7 +1,7 @@
 # Webb Screen
 
 A KDE Plasma 6 wallpaper plugin that keeps your desktop stocked with fresh
-imagery from the James Webb Space Telescope.
+imagery from the James Webb and Nancy Grace Roman space telescopes.
 
 [![License: GPL v3+](https://img.shields.io/badge/License-GPLv3+-blue.svg)](LICENSE)
 ![Plasma 6](https://img.shields.io/badge/KDE-Plasma%206-1d99f3)
@@ -10,17 +10,22 @@ imagery from the James Webb Space Telescope.
 
 ![The wallpaper mid-rotation, with the caption card and the settings page open](screenshots/desktop.png)
 
-New Webb releases from NASA Science and ESA/Webb (and, optionally, MAST) are
+New Webb and Roman releases from NASA Science and ESA/Webb (and, optionally, MAST) are
 merged into one stream, deduplicated and sorted newest first. The plugin picks a picture,
 downloads the largest variant that fits your download budget, and optionally
-names it in a small card on the desktop. Nothing to compile — image downloads
-and cache housekeeping run through `curl` on Plasma's `executable` data engine.
+names it in a small card on the desktop. Nothing to compile — when Plasma's
+`executable` data engine (`plasma5support`) is present, image downloads and cache
+housekeeping run through `curl`; otherwise the plugin still loads without error
+and falls back to pure-QML `HEAD` probing and direct HTTPS streaming.
 
 ## Requirements
 
 - KDE Plasma 6 (Qt 6 / KF6)
 - `kpackagetool6` (`kf6-package` / `kpackage`) — to install the plugin
-- `curl` and coreutils — used at runtime for downloads and cache pruning
+- `curl`, `file`, coreutils and `plasma5support` — optional at runtime, used for
+  local disk caching, image measurement, cache pruning and *Save a Copy to
+  Pictures*; without `plasma5support` the plugin loads cleanly in pure-QML
+  streaming mode (`XMLHttpRequest` `HEAD` probes + direct HTTPS loading)
 
 ## Install
 
@@ -52,7 +57,8 @@ a `git pull` is enough. To remove the plugin and its image cache:
 
 | Source | API key | Notes |
 | --- | --- | --- |
-| **NASA Science — Webb** (`science.nasa.gov`) | no | `webbtelescope.org` (STScI) has been retired and now redirects here. Read through the WordPress REST API as *science assets*: one record per picture rather than per press release, each titled for what it shows, classified (photograph, artist concept, infographic, spectrum, video…) and listing its native size. The 100 most recent Webb stills, at up to native resolution. **The main source.** |
+| **NASA Science — Webb** (`science.nasa.gov`) | no | `webbtelescope.org` (STScI) has been retired and now redirects here. Read through the WordPress REST API as *science assets*: one record per picture rather than per press release, each titled for what it shows, classified (photograph, artist concept, infographic, spectrum, video…) and listing its native size. The 100 most recent Webb stills, at up to 5000 px via dynamic renditions (or direct native master when affordable or needed on 5K+ screens). **The main source.** |
+| **NASA Science — Roman** (`science.nasa.gov`) | no | Official Nancy Grace Roman Space Telescope wide-field science releases from the same NASA Science / STScI asset stream (`roman-images`), classified, filtered and sized the same way as Webb. |
 | **ESA/Webb** (`esawebb.org`) | no | RSS image feed (the last 25 images); the CDN serves `large` (full-resolution), `wallpaper5`, `wallpaper4` and `screen` variants. Carries the same joint releases as NASA, plus ESA's own *Picture of the Month*, which appears nowhere else. |
 | **jwstapi.com** (MAST) | required | Community index of processed JWST products. Off by default: it needs a key, and it returns raw instrument previews rather than press-ready pictures. |
 
@@ -75,7 +81,7 @@ Three modes, chosen in the wallpaper settings:
   short intervals are there for trying the plugin out.
 - **Only when a new image is published** — the wallpaper stays put until a
   source publishes something new, then switches to it.
-- **Manually** — only via *Next Webb Image* in the desktop context menu.
+- **Manually** — only via *Next Wallpaper Image* in the desktop context menu.
 
 Rotating and polling are two independent clocks. Rotation moves through the
 images already fetched — the pool is reused for 15 minutes — so a 5 second
@@ -101,16 +107,19 @@ illustrations, infographics, diagrams, spectra, compass and annotated versions,
 side-by-side comparisons, and the occasional press photo of the observatory
 itself.
 
-science.nasa.gov classifies every picture, so for that source the request
-itself asks for photographs only. ESA does not, but both sources name the
-medium plainly and consistently in the title — `(artist's concept)`,
-`transmission spectrum`, `(NIRCam Compass Image)` — so titles are matched too,
-along with the unambiguous phrases in the caption ("An illustration of…").
+science.nasa.gov classifies every picture, so for both NASA Science sources
+(Webb and Roman) the request itself asks for photographs only, and credits are
+checked too to catch untagged illustrations. ESA does not classify its feed, but
+all sources name the medium plainly and consistently in the title —
+`(artist's concept)`, `transmission spectrum`, `(NIRCam Compass Image)` — so
+titles are matched as well, along with unambiguous phrases in the caption
+("An illustration of…").
 
-Joint releases also file the other observatories' frames next to Webb's: the
-Hubble view of the Cat's Head Nebula sits in the Webb stream beside the NIRCam
-and MIRI ones. A picture whose title or instrument names Hubble, Chandra or
-Spitzer and not Webb is left out whatever this setting says.
+Joint releases also file the other observatories' frames next to the mission's
+own: the Hubble view of the Cat's Head Nebula sits in the Webb stream beside the
+NIRCam and MIRI ones. A picture whose title or instrument names another
+telescope and not the source's own mission (Webb or Roman) is left out whatever
+this setting says.
 
 ## History
 
@@ -151,11 +160,17 @@ whose size no source states (ESA's originals): one that falls short is deleted
 and the next picture is tried. A cached copy that has become too small — a
 bigger screen, a mode that needs more — is replaced the same way.
 
-science.nasa.gov renders its images on the fly and answers neither
-`Content-Length` nor range requests, so the size of a variant cannot be probed
-there. Its rendition widths are estimated from the native size the asset lists
-(PNG ≈ 1.6 bytes/pixel), and the real size is re-checked after the download — a
-variant that blew the budget is deleted and the next smaller one is tried.
+science.nasa.gov renders its images on the fly up to 5000 px wide (wider
+requests silently fall back to a 1280 px thumbnail on NASA's side) and answers
+neither `Content-Length` nor range requests, so dynamic rendition sizes are
+estimated from pixel count (PNG ≈ 1.6 bytes/pixel, JPEG ≈ 0.3 bytes/pixel) and
+re-checked after download — a variant that blew the budget is deleted and the
+next smaller one is tried. For non-TIFF masters wider than 5000 px, the direct
+`/content/dam/` file (which does report `Content-Length` on `HEAD`) is also
+considered when it fits the budget or when a 5K+ screen needs more than 5000 px.
+Every download and cached file is verified with `file` (`image/*` MIME type and
+pixel dimensions) so HTML error pages served with HTTP 200 can never enter the
+cache.
 
 Images are cached in `~/.cache/webbscreen/`; the *Keep on disk* setting bounds
 how many are retained (20 by default, oldest pruned first). Rotating back onto
@@ -170,16 +185,17 @@ want those re-fetched larger.
 
 A small card in a corner of the desktop (bottom right by default) names what
 you are looking at: the subject title, a short description of it, and the
-credit line. On by default; the description can be turned off on its own, and
-the card can be moved to any of the four corners — or hidden entirely — in the
-wallpaper settings.
+credit line. It respects Plasma's panel-free desktop area (`availableScreenRect`)
+so it stays clear of top, bottom or side panels. On by default; the description
+can be turned off on its own, and the card can be moved to any of the four
+corners — or hidden entirely — in the wallpaper settings.
 
 ## Desktop context menu
 
 Right-click the desktop:
 
-- **Previous Webb Image** — step back through the last 15 images
-- **Next Webb Image** — forward through the history, or a new image once you are
+- **Previous Wallpaper Image** — step back through the last 15 images
+- **Next Wallpaper Image** — forward through the history, or a new image once you are
   back at the end; straight from the cached pool either way
 - **About "…"** — open the source's page for the current image
 - **Open Wallpaper Image** — open the cached file
@@ -197,7 +213,7 @@ package/
     └── ui/
         ├── main.qml              WallpaperItem: policy, download, display
         ├── config.qml            settings page
-        ├── Shell.qml             async wrapper around the executable engine
+        ├── Shell.qml             optional dynamic wrapper around the executable engine
         └── InfoOverlay.qml       optional on-desktop caption
 ```
 
@@ -210,7 +226,10 @@ commands can be exercised outside Plasma; `main.qml` only wires them together.
 - Metered-connection detection is not implemented; if you are on a capped
   link, use *Manually* or lower the download budget.
 - QML's `XMLHttpRequest` has no timeout, so a stalled request would otherwise
-  hang an update forever; a five-minute watchdog unblocks it.
+  hang an update forever; a five-minute watchdog unblocks it and invalidates any
+  late callbacks from the timed-out attempt.
+- The last fetch or download error is surfaced directly at the top of the
+  wallpaper settings page as well as in `journalctl`.
 - Plasma does not reload a wallpaper plugin while it is running: after an
   upgrade, restart plasmashell.
 
@@ -226,5 +245,5 @@ warnings.
 GPL-3.0-or-later — see [LICENSE](LICENSE).
 
 The images themselves belong to their respective missions and carry their own
-(generally permissive) terms: NASA/ESA/CSA/STScI. This project is not affiliated
-with or endorsed by NASA, ESA, CSA or STScI.
+(generally permissive) terms: NASA/ESA/CSA/STScI/Caltech-IPAC. This project is
+not affiliated with or endorsed by NASA, ESA, CSA, STScI or Caltech/IPAC.

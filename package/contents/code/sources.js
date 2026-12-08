@@ -27,7 +27,7 @@
  * picks the largest one that fits the configured download budget.
  */
 
-var UA = "Mozilla/5.0 (X11; Linux x86_64) WebbScreen/1.0 (KDE Plasma wallpaper)";
+var UA = "Mozilla/5.0 (X11; Linux x86_64) WebbScreen/1.2 (KDE Plasma wallpaper)";
 
 var ESA_FEED = "https://esawebb.org/images/feed/";
 // "large" is the release JPEG at its own size, which the feed does not state;
@@ -45,12 +45,20 @@ var ESA_VARIANTS = [
 // REST API publishes every picture of a release as a separate "stma" (science
 // asset), titled for what it shows — "Cat's Head Nebula (Webb NIRCam Image)" —
 // and filed under a science-org taxonomy that already tells photographs from
-// artwork, infographics, spectra and videos.
+// artwork, infographics, spectra and videos. NASA publishes Nancy Grace Roman
+// Space Telescope releases through the same endpoint and taxonomy.
 var NASA_SCIENCE_API = "https://science.nasa.gov/wp-json/wp/v2/stma";
 var NASA_SCIENCE_IMAGES = 20138; // science-org "webb-images": every still, no videos
 // science-org terms that are not photographs of the sky: artist concepts,
 // infographics, spectra, side-by-side comparisons, engineering photos.
 var NASA_SCIENCE_NOT_PHOTOS = [22779, 22699, 22758, 22670, 22666];
+var NASA_SCIENCE_ROMAN_IMAGES = 22809; // science-org "roman-images": Roman science stills
+// science-org terms for non-photographic Roman assets: artist concepts,
+// infographics.
+var NASA_SCIENCE_ROMAN_NOT_PHOTOS = [26318, 26319];
+// assets.science.nasa.gov/dynamicimage/ silently falls back to a 1280 px
+// thumbnail when asked for a width above 5000.
+var NASA_SCIENCE_MAX_WIDTH = 5000;
 var NASA_SCIENCE_WIDTHS = [3840, 2560, 1920, 1440];
 
 var JWST_API = "https://api.jwstapi.com/all/type/jpg";
@@ -106,13 +114,24 @@ function isPhotograph(entry) {
 // A joint release files every observatory's picture together: the Hubble frame
 // of the Cat's Head Nebula sits in the Webb stream next to the NIRCam and MIRI
 // ones, under the same release. A picture that names another telescope and
-// not Webb is that telescope's.
+// not the source's own mission is that other telescope's.
 var WEBB = /\b(webb|jwst|nircam|miri|nirspec|niriss)\b/i;
-var OTHER_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2|acs|chandra|spitzer)\b/i;
+var OTHER_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2|acs|chandra|spitzer|roman|rst)\b/i;
+var ROMAN = /\b(roman|rst|wfi|coronagraph)\b/i;
+var NON_ROMAN_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2|acs|chandra|spitzer|webb|jwst|nircam|miri|nirspec|niriss|vista|vircam)\b/i;
 
 function isWebb(entry) {
     const text = words(entry.title) + " | " + words(entry.instrument);
     return WEBB.test(text) || !OTHER_TELESCOPE.test(text);
+}
+
+function isRoman(entry) {
+    const text = words(entry.title) + " | " + words(entry.instrument);
+    return ROMAN.test(text) || !NON_ROMAN_TELESCOPE.test(text);
+}
+
+function isOwnMission(entry) {
+    return entry.source === "nasaroman" ? isRoman(entry) : isWebb(entry);
 }
 
 /* ------------------------------------------------------------------ utils */
@@ -122,15 +141,25 @@ function stripFileUrl(url) {
 }
 
 function httpGet(url, headers, onDone) {
+    let settled = false;
+    function finish(err, text) {
+        if (settled) {
+            return;
+        }
+        settled = true;
+        onDone(err, text);
+    }
     const xhr = new XMLHttpRequest();
     xhr.onreadystatechange = function () {
         if (xhr.readyState !== XMLHttpRequest.DONE) {
             return;
         }
         if (xhr.status >= 200 && xhr.status < 300) {
-            onDone(null, xhr.responseText);
+            finish(null, xhr.responseText);
+        } else if (xhr.status === 0) {
+            finish("Network error for " + url, null);
         } else {
-            onDone("HTTP " + xhr.status + " for " + url, null);
+            finish("HTTP " + xhr.status + " for " + url, null);
         }
     };
     try {
@@ -141,26 +170,103 @@ function httpGet(url, headers, onDone) {
         }
         xhr.send();
     } catch (e) {
-        onDone(String(e), null);
+        finish(String(e), null);
     }
+}
+
+function httpHead(url, headers, onDone) {
+    let settled = false;
+    function finish(err, status, length, contentType) {
+        if (settled) {
+            return;
+        }
+        settled = true;
+        onDone(err, status, length, contentType);
+    }
+    const xhr = new XMLHttpRequest();
+    xhr.onreadystatechange = function () {
+        if (xhr.readyState !== XMLHttpRequest.DONE) {
+            return;
+        }
+        const rawLen = xhr.getResponseHeader("Content-Length");
+        const len = rawLen ? parseInt(rawLen, 10) : 0;
+        const ct = String(xhr.getResponseHeader("Content-Type") || "").trim();
+        finish(xhr.status === 0 ? ("Network error for " + url) : null,
+               xhr.status,
+               isNaN(len) || len < 0 ? 0 : len,
+               ct);
+    };
+    try {
+        xhr.open("HEAD", url);
+        xhr.setRequestHeader("User-Agent", UA);
+        for (const k in (headers || {})) {
+            xhr.setRequestHeader(k, headers[k]);
+        }
+        xhr.send();
+    } catch (e) {
+        finish(String(e), 0, 0, "");
+    }
+}
+
+/**
+ * Pure-QML equivalent of Commands.probeCommand(): walks `candidates` in
+ * preference order with XMLHttpRequest HEAD requests and calls
+ * onDone(url, bytes) for the first usable variant (200 OK, image/* when
+ * Content-Type is declared, and either fitting [minBytes, maxBytes] or
+ * omitting Content-Length). Calls onDone("", 0) when none fits.
+ */
+function probeCandidates(candidates, maxBytes, minBytes, onDone) {
+    const list = Array.isArray(candidates) ? candidates : [];
+    let index = 0;
+
+    function next() {
+        if (index >= list.length) {
+            onDone("", 0);
+            return;
+        }
+        const url = list[index++];
+        httpHead(url, null, function (err, status, length, contentType) {
+            if (!err && status >= 200 && status < 300) {
+                const ctOk = !contentType || /^image\//i.test(contentType);
+                if (ctOk) {
+                    if (length <= 0) {
+                        onDone(url, 0);
+                        return;
+                    }
+                    if (length <= maxBytes && length >= minBytes) {
+                        onDone(url, length);
+                        return;
+                    }
+                }
+            }
+            next();
+        });
+    }
+
+    next();
 }
 
 // The named entities the sources actually use; science.nasa.gov writes its
 // captions with &rsquo; and friends rather than numeric references.
 var NAMED_ENTITIES = {
-    quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">",
+    amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">",
     lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
     ndash: "–", mdash: "—", hellip: "…", deg: "°", times: "×", micro: "µ"
 };
 
 function decodeEntities(s) {
-    return String(s)
-        .replace(/&#(\d+);/g, function (_, d) { return String.fromCharCode(parseInt(d, 10)); })
-        .replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
-        .replace(/&([a-z]+);/gi, function (whole, name) {
-            return NAMED_ENTITIES.hasOwnProperty(name) ? NAMED_ENTITIES[name] : whole;
-        })
-        .replace(/&amp;/g, "&");
+    return String(s).replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, function (whole, dec, hex, name) {
+        if (dec !== undefined) {
+            const cp = parseInt(dec, 10);
+            return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : whole;
+        }
+        if (hex !== undefined) {
+            const cp = parseInt(hex, 16);
+            return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : whole;
+        }
+        const key = name.toLowerCase();
+        return NAMED_ENTITIES.hasOwnProperty(key) ? NAMED_ENTITIES[key] : whole;
+    });
 }
 
 /// How much of a caption an entry carries for display.
@@ -327,18 +433,37 @@ function esa(cfg, done) {
 
 /* ------------------------------------------------------ NASA Science (STScI) */
 
+var NASA_SCIENCE_SOURCES = {
+    nasascience: {
+        source: "nasascience",
+        sourceName: "NASA Science — Webb",
+        idPrefix: "nasascience:",
+        defaultCredit: "NASA, ESA, CSA, STScI",
+        imagesTerm: NASA_SCIENCE_IMAGES,
+        notPhotoTerms: NASA_SCIENCE_NOT_PHOTOS
+    },
+    nasaroman: {
+        source: "nasaroman",
+        sourceName: "NASA Science — Roman",
+        idPrefix: "nasaroman:",
+        defaultCredit: "NASA, STScI, Caltech/IPAC",
+        imagesTerm: NASA_SCIENCE_ROMAN_IMAGES,
+        notPhotoTerms: NASA_SCIENCE_ROMAN_NOT_PHOTOS
+    }
+};
+
 // The pictures sit behind an on-the-fly rendition service that answers neither
 // Content-Length nor range requests, so the size of a variant cannot be probed:
 // it is estimated from the rendition's pixel count instead, and main.qml
 // re-checks the real size once the file has landed.
-function nasascience(cfg, done) {
+function fetchNasaScience(spec, cfg, done) {
     let url = NASA_SCIENCE_API
-        + "?science-org=" + NASA_SCIENCE_IMAGES
+        + "?science-org=" + spec.imagesTerm
         + "&per_page=100&orderby=date&order=desc"
         + "&_fields=" + encodeURIComponent("id,slug,date_gmt,link,title,excerpt,"
-                                           + "acf.downloads,acf.data_instrument,acf.credits");
-    if (cfg.photographsOnly) {
-        url += "&science-org_exclude=" + NASA_SCIENCE_NOT_PHOTOS.join(",");
+                                           + "acf.downloads,acf.data_instrument,acf.credits,acf.description");
+    if (cfg.photographsOnly && spec.notPhotoTerms.length > 0) {
+        url += "&science-org_exclude=" + spec.notPhotoTerms.join(",");
     }
 
     httpGet(url, null, function (err, text) {
@@ -370,13 +495,16 @@ function nasascience(cfg, done) {
             if (candidates.length === 0) {
                 return;
             }
+            const credit = stripHtml(acf.credits);
+            const rawDescription = (item.excerpt && item.excerpt.rendered) || acf.description || "";
             list.push({
-                id: "nasascience:" + (item.slug || item.id),
-                source: "nasascience",
-                sourceName: "NASA Science — Webb",
+                id: spec.idPrefix + (item.slug || item.id),
+                source: spec.source,
+                sourceName: spec.sourceName,
                 title: stripHtml((item.title || {}).rendered),
-                description: stripHtml((item.excerpt || {}).rendered, DESCRIPTION_LENGTH),
-                credit: stripHtml(acf.credits) || "NASA, ESA, CSA, STScI",
+                description: stripHtml(rawDescription, DESCRIPTION_LENGTH),
+                mediaText: credit,
+                credit: credit || spec.defaultCredit,
                 infoUrl: item.link,
                 date: parseDate(item.date_gmt ? item.date_gmt + "Z" : item.date),
                 candidates: candidates,
@@ -385,6 +513,14 @@ function nasascience(cfg, done) {
         });
         done(list, null);
     });
+}
+
+function nasascience(cfg, done) {
+    fetchNasaScience(NASA_SCIENCE_SOURCES.nasascience, cfg, done);
+}
+
+function nasaroman(cfg, done) {
+    fetchNasaScience(NASA_SCIENCE_SOURCES.nasaroman, cfg, done);
 }
 
 /// The asset's own file. Every other download listed beside it is a rendition
@@ -397,34 +533,65 @@ function nasaScienceMaster(downloads) {
 
 function nasaScienceCandidates(master, budget, cfg) {
     // The rendition service serves the same path, and turns the TIFF masters
-    // into JPEG on the way.
-    const base = String(master.url).replace("/content/dam/", "/dynamicimage/assets/");
+    // into JPEG on the way. It rejects widths above NASA_SCIENCE_MAX_WIDTH by
+    // silently returning a 1280 px thumbnail, so dynamic renditions are capped
+    // there; for wider non-TIFF masters the direct /content/dam/ file (which
+    // does report Content-Length on HEAD) is considered if it fits the budget
+    // or if a 5K+ screen needs more than 5000 px.
+    const masterUrl = httpsify(master.url);
+    const base = masterUrl.replace("/content/dam/", "/dynamicimage/assets/");
     const nativeWidth = master.width;
     const aspect = master.height / master.width;
+    const isPng = /\.png$/i.test(base);
+    const isTiff = /\.tiff?$/i.test(base);
     // PNG renditions run about 1.6 bytes per pixel, JPEG ones far less.
-    const bytesPerPixel = /\.png$/i.test(base) ? 1.6 : 0.3;
+    const bytesPerPixel = isPng ? 1.6 : 0.3;
+    const maxDynamicWidth = Math.min(nativeWidth, NASA_SCIENCE_MAX_WIDTH);
 
-    // Native resolution first, then the standard renditions below it, plus the
-    // exact width this screen needs: the service renders any width, so a
-    // 3440-wide or a 5K screen gets its own size rather than the next one up.
-    const widths = [nativeWidth].concat(NASA_SCIENCE_WIDTHS, [widthNeeded(aspect, cfg)])
+    // Largest dynamic width first, then the standard renditions below it, plus
+    // the exact width this screen needs: the service renders any width up to
+    // NASA_SCIENCE_MAX_WIDTH, so a 3440-wide screen gets its own size rather
+    // than the next one up.
+    const widths = [maxDynamicWidth].concat(NASA_SCIENCE_WIDTHS, [widthNeeded(aspect, cfg)])
         .filter(function (w, index, all) {
-            return w > 0 && w <= nativeWidth && all.indexOf(w) === index;
+            return w > 0 && w <= maxDynamicWidth && all.indexOf(w) === index;
         })
         .sort(function (a, b) { return b - a; });
-    const variants = largeEnoughOnly(widths.map(function (w) {
+    let variants = widths.map(function (w) {
         const height = Math.round(w * aspect);
-        return { width: w, height: height, bytes: w * height * bytesPerPixel };
-    }), cfg);
+        return {
+            url: base + "?w=" + w + "&fit=clip",
+            width: w,
+            height: height,
+            bytes: w * height * bytesPerPixel
+        };
+    });
+
+    if (nativeWidth > NASA_SCIENCE_MAX_WIDTH && !isTiff) {
+        // Direct /content/dam/ JPEGs are saved near quality 100 (~0.8 B/px vs
+        // ~0.1–0.25 from dynamicimage), so skip probing masters likely above
+        // budget unless the screen needs more than 5000 px.
+        const masterBytes = nativeWidth * master.height * (isPng ? 1.6 : 0.8);
+        const dynamicTooSmall = cfg.skipLowResolution
+            && !largeEnough(maxDynamicWidth, Math.round(maxDynamicWidth * aspect), cfg);
+        if (dynamicTooSmall || (!cfg.matchScreen && masterBytes <= budget)) {
+            variants.unshift({
+                url: masterUrl,
+                width: nativeWidth,
+                height: master.height,
+                bytes: masterBytes
+            });
+        }
+    }
+
+    variants = largeEnoughOnly(variants, cfg);
     if (variants.length === 0) {
         return []; // the release itself is smaller than the screen
     }
     const affordable = variants.filter(function (v) { return v.bytes <= budget; });
     const chosen = affordable.length > 0 ? affordable : [variants[variants.length - 1]];
 
-    return chooseVariants(chosen, cfg).map(function (v) {
-        return base + "?w=" + v.width + "&fit=clip";
-    });
+    return chooseVariants(chosen, cfg).map(function (v) { return v.url; });
 }
 
 /* ------------------------------------------------------------------ jwstapi.com */
@@ -447,8 +614,13 @@ function jwstapi(cfg, done) {
             done([], "jwstapi: malformed JSON");
             return;
         }
+        const body = payload && Array.isArray(payload.body) ? payload.body : null;
+        if (!body) {
+            done([], "jwstapi: unexpected payload");
+            return;
+        }
         const list = [];
-        (payload.body || []).forEach(function (item) {
+        body.forEach(function (item) {
             if (!item.location) {
                 return;
             }
@@ -478,6 +650,7 @@ function jwstapi(cfg, done) {
 // handful of fixed crops, and its size is known only once it is downloaded.
 var PROVIDERS = {
     nasascience: nasascience,
+    nasaroman: nasaroman,
     esa: esa,
     jwstapi: jwstapi
 };
@@ -514,7 +687,7 @@ function fetchAll(cfg, done) {
             // back, so that dedupe() keeps the same copy every time.
             let entries = [];
             enabled.forEach(function (n) { entries = entries.concat(results[n]); });
-            entries = entries.filter(isWebb);
+            entries = entries.filter(isOwnMission);
             if (cfg.photographsOnly) {
                 entries = entries.filter(isPhotograph);
             }
@@ -543,7 +716,8 @@ function dedupe(entries) {
         if (!e || !e.id || !e.candidates || e.candidates.length === 0) {
             return;
         }
-        const keys = [e.id, sameTitleKey(e)];
+        const titleKey = sameTitleKey(e);
+        const keys = titleKey ? [e.id, titleKey] : [e.id];
         if (keys.some(function (k) { return seen[k]; })) {
             return;
         }
@@ -560,6 +734,9 @@ function sameTitleKey(entry) {
         .replace(/\bimages?\b/g, " ") // "(Webb MIRI)" and "(Webb MIRI Image)" alike
         .replace(/[^a-z0-9]+/g, " ")
         .trim();
+    if (title.length === 0) {
+        return "";
+    }
     const day = new Date(entry.date || 0).toISOString().slice(0, 10);
     return "title:" + title + "|" + day;
 }

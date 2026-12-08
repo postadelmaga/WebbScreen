@@ -12,6 +12,10 @@
       <label>Use the Webb release stream on science.nasa.gov (STScI)</label>
       <default>true</default>
     </entry>
+    <entry name="SourceNasaRoman" type="Bool">
+      <label>Use the Nancy Grace Roman Space Telescope release stream on science.nasa.gov (STScI)</label>
+      <default>true</default>
+    </entry>
     <entry name="SourceEsa" type="Bool">
       <label>Use the ESA/Webb image feed</label>
       <default>true</default>
@@ -142,6 +146,10 @@
     </entry>
     <entry name="LastKnownNewestTime" type="String">
       <label>ISO timestamp of the newest release seen so far</label>
+      <default></default>
+    </entry>
+    <entry name="LastStatusMessage" type="String">
+      <label>Last runtime error message, shown in the settings dialog</label>
       <default></default>
     </entry>
 

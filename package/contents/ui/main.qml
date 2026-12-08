@@ -33,13 +33,45 @@ WallpaperItem {
         if (path.length === 0) {
             return "";
         }
-        return /^[a-z]+:\/\//.test(path) ? path : "file://" + encodeURI(path);
+        return /^[a-z]+:\/\//.test(path) ? path : "file://" + path.split("/").map(encodeURIComponent).join("/");
     }
 
     /// True while a source query or a download is in flight.
     property bool busy: false
-    /// Last error, surfaced in the config dialog and on the console.
+    /// Last error, surfaced in the config dialog (via LastStatusMessage) and on the console.
     property string statusMessage: ""
+    /// Monotonic generation token: bumped whenever a new operation starts,
+    /// the pool is invalidated, or the watchdog times out, so stale async
+    /// callbacks cannot clobber newer state.
+    property int operationId: 0
+    /// Guards against infinite refetch loops when a file cannot be decoded.
+    property string lastFailedPath: ""
+
+    /// Usable desktop area excluding Plasma panels (relative to the wallpaper
+    /// item). On a desktop containment, ContainmentItem inherits PlasmoidItem
+    /// and exposes a reactive `availableScreenRect`; on the lock screen or in
+    /// previews, fall back to the full wallpaper bounds.
+    readonly property rect availableArea: {
+        let item = root.parent;
+        while (item) {
+            const rect = item.availableScreenRect;
+            if (rect !== undefined && rect.width > 0 && rect.height > 0) {
+                const x = Math.max(0, Math.min(rect.x, root.width));
+                const y = Math.max(0, Math.min(rect.y, root.height));
+                const w = Math.max(0, Math.min(rect.width, root.width - x));
+                const h = Math.max(0, Math.min(rect.height, root.height - y));
+                return Qt.rect(x, y, w, h);
+            }
+            item = item.parent;
+        }
+        return Qt.rect(0, 0, root.width, root.height);
+    }
+
+    function setStatus(message) {
+        const text = String(message || "");
+        root.statusMessage = text;
+        root.configuration.LastStatusMessage = text;
+    }
 
     /// Everything the sources returned last time, newest first, never reordered.
     property var pool: []
@@ -59,6 +91,9 @@ WallpaperItem {
         const enabled = [];
         if (root.configuration.SourceNasaScience) {
             enabled.push("nasascience");
+        }
+        if (root.configuration.SourceNasaRoman) {
+            enabled.push("nasaroman");
         }
         if (root.configuration.SourceEsa) {
             enabled.push("esa");
@@ -185,6 +220,8 @@ WallpaperItem {
     }
 
     function resetPool() {
+        root.operationId++;
+        root.busy = false;
         root.pool = [];
         root.poolFetchedAt = 0;
         root.rescheduleTimer();
@@ -231,55 +268,88 @@ WallpaperItem {
         rotateTimer.restart();
     }
 
+    /**
+     * Starts the rotation clock if it is not already running, without pushing
+     * back a countdown already in progress. Used by paths that did not switch
+     * the wallpaper (such as a source poll finding nothing due) so polling
+     * never starves a longer rotation interval.
+     */
+    function ensureRotation() {
+        if (root.configuration.UpdateMode !== 0) {
+            rotateTimer.stop();
+            return;
+        }
+        rotateTimer.interval = root.rotateIntervalMs();
+        if (!rotateTimer.running) {
+            rotateTimer.start();
+        }
+    }
+
     /// Steps back through the images already shown.
     function previous() {
         if (root.busy || !root.canGoBack) {
             return;
         }
-        root.showHistoryAt(root.configuration.HistoryIndex - 1, -1);
+        const op = ++root.operationId;
+        root.showHistoryAt(root.configuration.HistoryIndex - 1, -1, op);
     }
 
     /**
      * Shows the history entry at `index`, refetching it when the cache no longer
      * holds it. `direction` says which way to keep looking if that fails.
      */
-    function showHistoryAt(index, direction) {
+    function showHistoryAt(index, direction, op) {
+        if (op !== root.operationId) {
+            return;
+        }
         const list = root.historyList();
         const item = list[index];
         if (!item) {
             root.busy = false;
-            root.restartRotation();
+            root.ensureRotation();
             return;
         }
-        if (!shell.isAvailable()) {
+        if (!shell.isAvailable() || /^[a-z]+:\/\//.test(item.path)) {
             root.applyEntry(item, item.path, index);
             return;
         }
+        function tryNextHistory() {
+            const next = index + direction;
+            if (next >= 0 && next < list.length) {
+                root.showHistoryAt(next, direction, op);
+            } else {
+                // Nothing left in this direction. Clearing `busy` is not
+                // enough: make sure rotation stays armed.
+                root.busy = false;
+                root.ensureRotation();
+            }
+        }
         root.busy = true;
         shell.run("[ -s " + shell.quote(item.path) + " ]", function (result) {
+            if (op !== root.operationId) {
+                return;
+            }
             if (result.code === 0) {
                 root.applyEntry(item, item.path, index);
                 return;
             }
+            if (!item.url || !/^https?:\/\//.test(item.url)) {
+                tryNextHistory();
+                return;
+            }
             // Pruned from the cache: fetch that exact variant again.
             shell.run(Commands.downloadCommand(shell.quote, Sources.UA, root.cacheDir,
-                                               item.url, item.path, root.maxBytes()),
+                                               item.url, item.path, root.maxBytes(),
+                                               null, root.minBytes()),
                       function (download) {
+                if (op !== root.operationId) {
+                    return;
+                }
                 if (download.code === 0) {
                     root.applyEntry(item, item.path, index);
                     return;
                 }
-                const next = index + direction;
-                if (next >= 0 && next < list.length) {
-                    root.showHistoryAt(next, direction);
-                } else {
-                    // Nothing left in this direction. Clearing `busy` is not
-                    // enough: rotation is only ever rearmed by the code that
-                    // finishes a switch, so bailing out silently here would
-                    // leave the clock stopped for good.
-                    root.busy = false;
-                    root.restartRotation();
-                }
+                tryNextHistory();
             });
         });
     }
@@ -297,7 +367,8 @@ WallpaperItem {
         const history = root.historyList();
         const index = root.configuration.HistoryIndex;
         if (index >= 0 && index < history.length - 1) {
-            root.showHistoryAt(index + 1, 1);
+            const op = ++root.operationId;
+            root.showHistoryAt(index + 1, 1, op);
             return;
         }
         if (root.configuration.CurrentId.length > 0) {
@@ -307,10 +378,11 @@ WallpaperItem {
             root.update(true);
             return;
         }
+        const op = ++root.operationId;
         root.busy = true;
         root.queue = root.orderPool(root.pool);
         root.attempt = 0;
-        root.tryNextCandidate();
+        root.tryNextCandidate(op);
     }
 
     /**
@@ -324,21 +396,25 @@ WallpaperItem {
         if (!force && root.configuration.UpdateMode === 2) {
             return;
         }
+        const op = ++root.operationId;
         root.busy = true;
         Sources.fetchAll(root.sourceConfig(), function (entries, errors) {
-            root.onEntriesFetched(entries, errors, force);
+            if (op !== root.operationId) {
+                return;
+            }
+            root.onEntriesFetched(entries, errors, force, op);
         });
     }
 
-    function onEntriesFetched(entries, errors, force) {
+    function onEntriesFetched(entries, errors, force, op) {
         if (entries.length === 0) {
             root.busy = false;
-            root.statusMessage = errors.length > 0 ? errors.join(" · ") : i18nd(root.domain, "No images found");
+            root.setStatus(errors.length > 0 ? errors.join(" · ") : i18nd(root.domain, "No images found"));
             console.warn("WebbScreen:", root.statusMessage);
-            root.restartRotation();
+            root.ensureRotation();
             return;
         }
-        root.statusMessage = "";
+        root.setStatus("");
         root.pool = entries;
         root.poolFetchedAt = Date.now();
 
@@ -364,13 +440,25 @@ WallpaperItem {
 
         if (!due) {
             root.busy = false;
-            root.restartRotation();
+            root.ensureRotation();
             return;
         }
 
-        root.queue = switchToNew ? fresh : root.orderPool(entries);
+        if (switchToNew) {
+            const freshOther = fresh.filter(entry => entry.id !== root.configuration.CurrentId);
+            const primary = freshOther.length > 0 ? freshOther : fresh;
+            if (force) {
+                const inPrimary = {};
+                primary.forEach(entry => { inPrimary[entry.id] = true; });
+                root.queue = primary.concat(root.orderPool(entries).filter(entry => !inPrimary[entry.id]));
+            } else {
+                root.queue = primary;
+            }
+        } else {
+            root.queue = root.orderPool(entries);
+        }
         root.attempt = 0;
-        root.tryNextCandidate();
+        root.tryNextCandidate(op);
     }
 
     function orderPool(entries) {
@@ -408,34 +496,51 @@ WallpaperItem {
 
     /* ------------------------------------------------------------ downloading */
 
-    function tryNextCandidate() {
+    function tryNextCandidate(op) {
+        if (op !== root.operationId) {
+            return;
+        }
         // Generous, because a source can advertise entries whose variants all
         // turn out to be unusable.
         if (root.attempt >= Math.min(8, root.queue.length)) {
             root.busy = false;
-            root.statusMessage = i18nd(root.domain, "No usable image variant found");
+            root.setStatus(i18nd(root.domain, "No usable image variant found"));
             console.warn("WebbScreen:", root.statusMessage);
-            root.restartRotation();
+            root.ensureRotation();
             return;
         }
-        root.tryEntry(root.queue[root.attempt++], null);
+        root.tryEntry(root.queue[root.attempt++], null, op);
     }
 
     /**
      * Picks a variant of `entry` and installs it. `candidates` narrows the
      * search after a variant turned out to be unusable; null means "all of them".
      */
-    function tryEntry(entry, candidates) {
+    function tryEntry(entry, candidates, op) {
+        if (op !== root.operationId) {
+            return;
+        }
         const remaining = candidates || entry.candidates;
         if (remaining.length === 0) {
             root.markSeen(entry.id);
-            root.tryNextCandidate();
+            root.tryNextCandidate(op);
             return;
         }
 
         if (!shell.isAvailable()) {
-            // No executable data engine: stream the image straight from the web.
-            root.applyImage(entry, remaining[remaining.length > 1 ? 1 : 0]);
+            // Pure-QML fallback (no plasma5support): probe candidates with
+            // XMLHttpRequest HEAD and stream the best fitting variant directly.
+            Sources.probeCandidates(remaining, root.maxBytes(), root.minBytes(), function (url) {
+                if (op !== root.operationId) {
+                    return;
+                }
+                if (!url) {
+                    root.markSeen(entry.id);
+                    root.tryNextCandidate(op);
+                    return;
+                }
+                root.applyImage(entry, url, url);
+            });
             return;
         }
 
@@ -443,9 +548,12 @@ WallpaperItem {
                                           root.minBytes(), root.cacheDir, entry.id,
                                           root.sizeFloor()),
                   function (result) {
+            if (op !== root.operationId) {
+                return;
+            }
             if (result.code !== 0 || result.stdout.trim().length === 0) {
                 root.markSeen(entry.id);
-                root.tryNextCandidate();
+                root.tryNextCandidate(op);
                 return;
             }
             const resolved = Commands.probeResultUrl(result.stdout);
@@ -453,7 +561,7 @@ WallpaperItem {
                 root.applyImage(entry, resolved, root.variantMatching(entry, resolved));
                 return;
             }
-            root.download(entry, resolved, remaining);
+            root.download(entry, resolved, remaining, op);
         });
     }
 
@@ -469,13 +577,19 @@ WallpaperItem {
             Commands.cacheFileName(entry.id, candidate) === fileName) || entry.candidates[0];
     }
 
-    function download(entry, url, candidates) {
+    function download(entry, url, candidates, op) {
+        if (op !== root.operationId) {
+            return;
+        }
         const destination = root.cacheDir + "/" + Commands.cacheFileName(entry.id, url);
         const command = Commands.downloadCommand(shell.quote, Sources.UA, root.cacheDir,
                                                  url, destination, root.maxBytes(),
-                                                 root.sizeFloor());
+                                                 root.sizeFloor(), root.minBytes());
 
         shell.run(command, function (result) {
+            if (op !== root.operationId) {
+                return;
+            }
             if (result.code === 4) {
                 // Smaller than the screen needs, measured. Every size a source
                 // states was checked before the download, so this is a picture
@@ -483,19 +597,19 @@ WallpaperItem {
                 // variants are cut from: none of them would be sharper, only
                 // enlarged by the source instead.
                 root.markSeen(entry.id);
-                root.tryNextCandidate();
+                root.tryNextCandidate(op);
                 return;
             }
             if (result.code === 3) {
                 // Only knowable after the fact for on-the-fly renditions: the
                 // variant blew the budget, so retry with the smaller ones.
-                root.tryEntry(entry, candidates.filter(candidate => candidate !== url));
+                root.tryEntry(entry, candidates.filter(candidate => candidate !== url), op);
                 return;
             }
             if (result.code !== 0) {
                 console.warn("WebbScreen: download failed for", url, result.stderr);
                 root.markSeen(entry.id);
-                root.tryNextCandidate();
+                root.tryNextCandidate(op);
                 return;
             }
             root.applyImage(entry, destination, url);
@@ -522,6 +636,7 @@ WallpaperItem {
         root.configuration.CurrentInfoUrl = entry.infoUrl;
         root.configuration.HistoryIndex = historyIndex;
         root.configuration.LastUpdateTime = new Date().toISOString();
+        root.setStatus("");
         root.busy = false;
         root.restartRotation();
     }
@@ -555,13 +670,13 @@ WallpaperItem {
 
     contextualActions: [
         PlasmaCore.Action {
-            text: i18nd(root.domain, "Previous Webb Image")
+            text: i18nd(root.domain, "Previous Wallpaper Image")
             icon.name: "media-skip-backward-symbolic"
             enabled: !root.busy && root.canGoBack
             onTriggered: root.previous()
         },
         PlasmaCore.Action {
-            text: i18nd(root.domain, "Next Webb Image")
+            text: i18nd(root.domain, "Next Wallpaper Image")
             icon.name: "media-skip-forward-symbolic"
             enabled: !root.busy
             onTriggered: root.nextImage()
@@ -583,7 +698,9 @@ WallpaperItem {
         PlasmaCore.Action {
             text: i18nd(root.domain, "Save a Copy to Pictures")
             icon.name: "document-save-symbolic"
-            visible: shell.available && root.configuration.CurrentImagePath.length > 0
+            visible: shell.available
+                     && root.configuration.CurrentImagePath.length > 0
+                     && !/^[a-z]+:\/\//.test(root.configuration.CurrentImagePath)
             onTriggered: root.saveCopy()
         }
     ]
@@ -680,14 +797,27 @@ WallpaperItem {
                 return;
             }
             if (imageView.pendingImage.status === Image.Error) {
-                // The cached file vanished (cleared cache, new machine): refetch.
+                // The cached file vanished (cleared cache, new machine) or cannot
+                // be decoded: remove any corrupt local copy and refetch once per
+                // path so a broken image cannot loop forever.
+                const failedPath = root.configuration.CurrentImagePath;
                 imageView.pendingImage.statusChanged.disconnect(imageView.replaceWhenLoaded);
                 imageView.pendingImage.destroy();
                 imageView.pendingImage = null;
-                root.configuration.CurrentImagePath = "";
-                root.update(true);
+                if (failedPath.length > 0 && failedPath !== root.lastFailedPath) {
+                    root.lastFailedPath = failedPath;
+                    root.configuration.CurrentImagePath = "";
+                    if (shell.isAvailable() && !/^[a-z]+:\/\//.test(failedPath)) {
+                        shell.run("rm -f -- " + shell.quote(failedPath), function () {
+                            root.update(true);
+                        });
+                    } else {
+                        root.update(true);
+                    }
+                }
                 return;
             }
+            root.lastFailedPath = "";
             imageView.pendingImage.statusChanged.disconnect(imageView.replaceWhenLoaded);
             imageView.replace(imageView.pendingImage, {},
                               imageView.skipAnimation ? QQC2.StackView.Immediate : QQC2.StackView.Transition);
@@ -724,7 +854,10 @@ WallpaperItem {
     }
 
     InfoOverlay {
-        anchors.fill: parent
+        x: root.availableArea.x
+        y: root.availableArea.y
+        width: root.availableArea.width
+        height: root.availableArea.height
         visible: root.configuration.ShowInfoOverlay && title.length > 0
         corner: root.configuration.InfoOverlayCorner
         title: root.configuration.CurrentTitle
@@ -767,10 +900,11 @@ WallpaperItem {
         interval: 300000
         repeat: false
         onTriggered: {
-            root.statusMessage = i18nd(root.domain, "Timed out while fetching an image");
+            root.operationId++;
+            root.setStatus(i18nd(root.domain, "Timed out while fetching an image"));
             console.warn("WebbScreen:", root.statusMessage);
             root.busy = false;
-            root.restartRotation();
+            root.ensureRotation();
         }
     }
 
@@ -812,9 +946,11 @@ WallpaperItem {
         // Changing the sources invalidates the cached pool, otherwise a source
         // just switched off would keep supplying images for another 15 minutes.
         function onSourceNasaScienceChanged() { root.resetPool(); }
+        function onSourceNasaRomanChanged() { root.resetPool(); }
         function onSourceEsaChanged() { root.resetPool(); }
         function onSourceJwstApiChanged() { root.resetPool(); }
         function onJwstApiKeyChanged() { root.resetPool(); }
+        function onMaxDownloadMegabytesChanged() { root.resetPool(); }
         function onSkipLowResolutionChanged() { root.resetPool(); }
         function onMatchScreenResolutionChanged() { root.resetPool(); }
         // The size floor depends on whether the picture has to fill the screen.

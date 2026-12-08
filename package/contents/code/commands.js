@@ -29,7 +29,7 @@ function probeCommand(quote, userAgent, candidates, maxBytes, minBytes) {
     command += "; do "
         + "h=$(curl -sIL --max-time 20 -A " + quote(userAgent) + " \"$u\" 2>/dev/null); "
         + "c=$(printf '%s' \"$h\" | awk '{sub(/\\r$/,\"\")} /^HTTP\\//{c=$2} END{print c+0}'); "
-        + "l=$(printf '%s' \"$h\" | awk '{sub(/\\r$/,\"\")} tolower($1)==\"content-length:\"{v=$2} END{print v+0}'); "
+        + "l=$(printf '%s' \"$h\" | awk '{sub(/\\r$/,\"\")} /^HTTP\\//{v=0} tolower($1)==\"content-length:\"{v=$2} END{print v+0}'); "
         + "if [ \"$c\" = \"200\" ]; then "
         + "if [ \"$l\" -le 0 ]; then printf '0 %s\\n' \"$u\"; exit 0; fi; "
         + "if [ \"$l\" -le " + maxBytes + " ] && [ \"$l\" -ge " + minBytes + " ]; "
@@ -51,6 +51,17 @@ function probeCommand(quote, userAgent, candidates, maxBytes, minBytes) {
  * two-digit minimum and the last match. Two pixels of rounding are let
  * through; without `file`, or when it cannot tell, the image passes.
  */
+/**
+ * Defines `is_image FILE`, which rejects non-image payloads (such as HTML error
+ * pages served with HTTP 200 and no Content-Length) when `file` is available.
+ */
+function isImageFunction() {
+    return "is_image() { "
+        + "command -v file >/dev/null 2>&1 || return 0; "
+        + "case \"$(file -b --mime-type -- \"$1\" 2>/dev/null)\" in "
+        + "image/*) return 0;; *) return 1;; esac; }; ";
+}
+
 function largeEnoughFunction(floor) {
     if (!floor) {
         return "large_enough() { return 0; }; ";
@@ -83,11 +94,12 @@ function largeEnoughFunction(floor) {
  * which is what lets the stem sit unquoted next to the directory.
  */
 function resolveCommand(quote, userAgent, candidates, maxBytes, minBytes, cacheDir, entryId, floor) {
-    return largeEnoughFunction(floor)
+    return isImageFunction()
+        + largeEnoughFunction(floor)
         + "for f in " + quote(cacheDir) + "/" + cacheStem(entryId) + ".*; do "
         + "case \"$f\" in *.part) continue;; esac; "
         + "[ -s \"$f\" ] || continue; "
-        + "if large_enough \"$f\"; then printf 'cached %s\\n' \"$f\"; exit 0; fi; "
+        + "if is_image \"$f\" && large_enough \"$f\"; then printf 'cached %s\\n' \"$f\"; exit 0; fi; "
         + "rm -f -- \"$f\"; "
         + "done; "
         + probeCommand(quote, userAgent, candidates, maxBytes, minBytes);
@@ -101,10 +113,8 @@ function resolvedFromCache(stdout) {
 /// Parses a probeCommand result into the chosen URL, or "" when there is none.
 function probeResultUrl(stdout) {
     const line = String(stdout).trim();
-    if (line.length === 0) {
-        return "";
-    }
-    return line.split(/\s+/).slice(1).join(" ");
+    const match = line.match(/^\S+\s+([\s\S]+)$/);
+    return match ? match[1] : "";
 }
 
 /**
@@ -115,17 +125,22 @@ function probeResultUrl(stdout) {
  * same file cannot tread on each other; combined with the atomic rename, the
  * worst a collision can cost is a duplicate transfer, never a torn file.
  *
- * Exit codes: 0 done, 1 cache directory unusable, 2 transfer failed,
- * 3 the variant is over budget (curl exits 63 on --max-filesize; the trailing
- * wc check catches servers that stream without announcing a length up front),
- * 4 the image is smaller than the screen needs (see largeEnoughFunction;
- * `floor` may be omitted to accept any size).
+ * Exit codes: 0 done, 1 cache directory unusable, 2 transfer failed or payload
+ * is not a valid image, 3 the variant is over budget (curl exits 63 on
+ * --max-filesize; the trailing wc check catches servers that stream without
+ * announcing a length up front), 4 the image is smaller than the screen needs
+ * (see largeEnoughFunction; `floor` may be omitted to accept any size).
  */
-function downloadCommand(quote, userAgent, cacheDir, url, destination, maxBytes, floor) {
+function downloadCommand(quote, userAgent, cacheDir, url, destination, maxBytes, floor, minBytes) {
     const quotedDestination = quote(destination);
-    return largeEnoughFunction(floor || null)
+    const minCheck = minBytes > 0
+        ? "if [ \"$sz\" -lt " + Math.floor(minBytes) + " ]; then rm -f \"$tmp\"; exit 2; fi; "
+        : "";
+    return isImageFunction()
+        + largeEnoughFunction(floor || null)
         + "mkdir -p " + quote(cacheDir) + " || exit 1; "
-        + "if [ -s " + quotedDestination + " ]; then exit 0; fi; "
+        + "if [ -s " + quotedDestination + " ] && is_image " + quotedDestination
+        + " && large_enough " + quotedDestination + "; then exit 0; fi; "
         + "tmp=" + quotedDestination + "\".$$.part\"; "
         + "curl -sfL --max-time 240 --max-filesize " + maxBytes
         + " -A " + quote(userAgent)
@@ -134,6 +149,8 @@ function downloadCommand(quote, userAgent, cacheDir, url, destination, maxBytes,
         + "[ \"$rc\" -eq 63 ] && exit 3; exit 2; fi; "
         + "sz=$(wc -c < \"$tmp\" 2>/dev/null || echo 0); "
         + "if [ \"$sz\" -gt " + maxBytes + " ]; then rm -f \"$tmp\"; exit 3; fi; "
+        + minCheck
+        + "if ! is_image \"$tmp\"; then rm -f \"$tmp\"; exit 2; fi; "
         + "if ! large_enough \"$tmp\"; then rm -f \"$tmp\"; exit 4; fi; "
         + "mv -f \"$tmp\" " + quotedDestination;
 }
