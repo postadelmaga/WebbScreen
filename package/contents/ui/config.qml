@@ -28,9 +28,58 @@ Kirigami.FormLayout {
         root.activeConfiguration && root.activeConfiguration.LastStatusMessage
             ? String(root.activeConfiguration.LastStatusMessage)
             : ""
+    readonly property string lastUpdateLabel: {
+        const raw = root.activeConfiguration && root.activeConfiguration.LastUpdateTime
+            ? String(root.activeConfiguration.LastUpdateTime)
+            : "";
+        if (raw.length === 0) {
+            return i18nd(root.domain, "Never");
+        }
+        const parsed = new Date(raw);
+        return isNaN(parsed.getTime())
+            ? raw
+            : Qt.formatDateTime(parsed, Qt.DefaultLocaleShortDate);
+    }
+    readonly property int seenCount: {
+        const list = root.activeConfiguration ? root.activeConfiguration.SeenIds : null;
+        return list && list.length ? list.length : 0;
+    }
+
+    property int cacheFileCount: -1
+    property double cacheTotalBytes: 0
+
+    function refreshCacheStats() {
+        if (!shell.isAvailable()) {
+            return;
+        }
+        shell.run(Commands.cacheStatsCommand(shell.quote, ""), function (result) {
+            if (result.code !== 0) {
+                return;
+            }
+            const parts = String(result.stdout || "").trim().split(/\s+/);
+            const count = parseInt(parts[0], 10);
+            const bytes = parseFloat(parts[1]);
+            if (!isNaN(count) && !isNaN(bytes)) {
+                root.cacheFileCount = count;
+                root.cacheTotalBytes = bytes;
+            }
+        });
+    }
+
+    function formatBytes(bytes) {
+        if (bytes < 1024) {
+            return i18nd(root.domain, "%1 B", Math.round(bytes));
+        }
+        if (bytes < 1024 * 1024) {
+            return i18nd(root.domain, "%1 KB", (bytes / 1024).toFixed(1));
+        }
+        return i18nd(root.domain, "%1 MB", (bytes / (1024 * 1024)).toFixed(1));
+    }
 
     property alias cfg_SourceNasaScience: nasaScienceCheck.checked
     property alias cfg_SourceNasaRoman: nasaRomanCheck.checked
+    property alias cfg_SourceNasaHubble: nasaHubbleCheck.checked
+    property alias cfg_NasaPages: nasaPagesSpin.value
     property alias cfg_SourceEsa: esaCheck.checked
     property alias cfg_SourceJwstApi: jwstCheck.checked
     property alias cfg_JwstApiKey: jwstKeyField.text
@@ -45,6 +94,7 @@ Kirigami.FormLayout {
     property alias cfg_SkipLowResolution: skipLowResCheck.checked
     property alias cfg_MatchScreenResolution: matchScreenCheck.checked
     property alias cfg_PhotographsOnly: photographsOnlyCheck.checked
+    property alias cfg_SkipOnMetered: skipMeteredCheck.checked
     property alias cfg_CachedImageCount: cacheCountSpin.value
 
     property int cfg_FillMode
@@ -52,6 +102,7 @@ Kirigami.FormLayout {
     property alias cfg_Blur: blurCheck.checked
     property alias cfg_ShowInfoOverlay: overlayCheck.checked
     property alias cfg_ShowInfoDescription: overlayDescriptionCheck.checked
+    property alias cfg_ShowInfoInstrument: overlayInstrumentCheck.checked
     property int cfg_InfoOverlayCorner
 
     function syncCombo(combo, value, fallbackIndex) {
@@ -118,6 +169,20 @@ Kirigami.FormLayout {
         spacing: Kirigami.Units.smallSpacing
 
         QQC2.CheckBox {
+            id: nasaHubbleCheck
+            text: i18nd(root.domain, "NASA Science — Hubble releases (science.nasa.gov)")
+        }
+
+        Kirigami.ContextualHelpButton {
+            toolTipText: i18nd(root.domain,
+                "Official science imagery from the Hubble Space Telescope on science.nasa.gov (STScI).")
+        }
+    }
+
+    RowLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.CheckBox {
             id: esaCheck
             text: i18nd(root.domain, "ESA/Webb gallery (esawebb.org)")
         }
@@ -141,10 +206,28 @@ Kirigami.FormLayout {
         placeholderText: i18nd(root.domain, "Required for that source")
     }
 
+    RowLayout {
+        Kirigami.FormData.label: i18nd(root.domain, "NASA archive depth:")
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.SpinBox {
+            id: nasaPagesSpin
+            from: 1
+            to: 5
+            textFromValue: (value, locale) => i18ndp(root.domain, "%1 page (up to %2 items)", "%1 pages (up to %2 items)", value, value * 100)
+            valueFromText: text => Math.max(1, Math.min(5, parseInt(text.replace(/\D/g, ""), 10) || 2))
+        }
+
+        Kirigami.ContextualHelpButton {
+            toolTipText: i18nd(root.domain,
+                "How many 100-item pages to fetch from each NASA Science source (Webb, Roman, Hubble). Higher values give a larger rotation pool with more variety.")
+        }
+    }
+
     Kirigami.InlineMessage {
         Layout.fillWidth: true
         type: Kirigami.MessageType.Warning
-        visible: !nasaScienceCheck.checked && !nasaRomanCheck.checked && !esaCheck.checked
+        visible: !nasaScienceCheck.checked && !nasaRomanCheck.checked && !nasaHubbleCheck.checked && !esaCheck.checked
                  && !(jwstCheck.checked && jwstKeyField.text.trim().length > 0)
         text: i18nd(root.domain, "Enable at least one image source to fetch new wallpapers.")
     }
@@ -308,7 +391,23 @@ Kirigami.FormLayout {
 
         Kirigami.ContextualHelpButton {
             toolTipText: i18nd(root.domain,
-                "Leaves out artist concepts, illustrations, infographics, diagrams, spectra, compass and annotated versions, side-by-side comparisons and the odd press photo of the observatory itself, keeping the actual telescope imagery. science.nasa.gov classifies each picture itself; for ESA the title and caption are read — “(artist’s concept)”, “An illustration of…”, “transmission spectrum”.")
+                "Leaves out artist concepts, illustrations, infographics, graphics, diagrams, spectra, compass and annotated versions, side-by-side comparisons and the odd press photo of the observatory itself, keeping the actual telescope imagery. science.nasa.gov classifies each picture itself; for ESA the Graphics category feed plus titles and captions are checked — “(artist’s concept)”, “An illustration of…”, “transmission spectrum”.")
+        }
+    }
+
+    RowLayout {
+        Kirigami.FormData.label: i18nd(root.domain, "Metered networks:")
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.CheckBox {
+            id: skipMeteredCheck
+            text: i18nd(root.domain, "Pause automatic downloads on metered connections")
+            enabled: shell.available
+        }
+
+        Kirigami.ContextualHelpButton {
+            toolTipText: i18nd(root.domain,
+                "Checks NetworkManager before automatic polls and rotations, skipping downloads on mobile hotspots or metered links. Manual switches from the desktop menu still work.")
         }
     }
 
@@ -370,6 +469,12 @@ Kirigami.FormLayout {
         enabled: overlayCheck.checked
     }
 
+    QQC2.CheckBox {
+        id: overlayInstrumentCheck
+        text: i18nd(root.domain, "Include the telescope instrument (e.g. NIRCam, MIRI, WFC3)")
+        enabled: overlayCheck.checked
+    }
+
     QQC2.ComboBox {
         id: cornerCombo
         Kirigami.FormData.label: i18nd(root.domain, "Caption position:")
@@ -390,7 +495,58 @@ Kirigami.FormLayout {
 
     Kirigami.Separator {
         Kirigami.FormData.isSection: true
-        Kirigami.FormData.label: i18nd(root.domain, "Cache")
+        Kirigami.FormData.label: i18nd(root.domain, "Status & cache")
+    }
+
+    RowLayout {
+        Kirigami.FormData.label: i18nd(root.domain, "Last updated:")
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.Label {
+            id: lastUpdatedLabel
+            property string statusOverride: ""
+            text: statusOverride.length > 0 ? statusOverride : root.lastUpdateLabel
+        }
+
+        QQC2.Button {
+            text: i18nd(root.domain, "Check Now")
+            icon.name: "view-refresh-symbolic"
+            enabled: root.activeConfiguration !== null
+            onClicked: {
+                if (root.activeConfiguration) {
+                    const prev = parseInt(root.activeConfiguration.RefreshRequested, 10) || 0;
+                    root.activeConfiguration.RefreshRequested = prev + 1;
+                    lastUpdatedLabel.statusOverride = i18nd(root.domain, "Refresh requested…");
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        Kirigami.FormData.label: i18nd(root.domain, "Seen history:")
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.Label {
+            id: seenLabel
+            property string statusOverride: ""
+            text: statusOverride.length > 0
+                ? statusOverride
+                : i18ndp(root.domain, "%1 image shown", "%1 images shown", root.seenCount)
+        }
+
+        QQC2.Button {
+            text: i18nd(root.domain, "Reset History")
+            icon.name: "edit-undo-symbolic"
+            enabled: root.activeConfiguration !== null && root.seenCount > 0
+            onClicked: {
+                if (root.activeConfiguration) {
+                    root.activeConfiguration.SeenIds = [];
+                    root.activeConfiguration.History = "[]";
+                    root.activeConfiguration.HistoryIndex = -1;
+                    seenLabel.statusOverride = i18nd(root.domain, "History cleared");
+                }
+            }
+        }
     }
 
     RowLayout {
@@ -400,11 +556,25 @@ Kirigami.FormLayout {
         QQC2.Label {
             id: cacheLabel
             property string statusOverride: ""
-            text: statusOverride.length > 0
-                ? statusOverride
-                : (shell.available
-                   ? i18nd(root.domain, "Stored in ~/.cache/webbscreen")
-                   : i18nd(root.domain, "Local disk cache unavailable (streaming directly)"))
+            text: {
+                if (statusOverride.length > 0) {
+                    return statusOverride;
+                }
+                if (!shell.available) {
+                    return i18nd(root.domain, "Local disk cache unavailable (streaming directly)");
+                }
+                if (root.cacheFileCount === 0) {
+                    return i18nd(root.domain, "Empty (~/.cache/webbscreen)");
+                }
+                if (root.cacheFileCount > 0) {
+                    return i18ndp(root.domain,
+                                  "%1 image (%2) in ~/.cache/webbscreen",
+                                  "%1 images (%2) in ~/.cache/webbscreen",
+                                  root.cacheFileCount,
+                                  root.formatBytes(root.cacheTotalBytes));
+                }
+                return i18nd(root.domain, "Stored in ~/.cache/webbscreen");
+            }
         }
 
         QQC2.Button {
@@ -413,9 +583,13 @@ Kirigami.FormLayout {
             enabled: shell.available
             onClicked: {
                 shell.run(Commands.clearCacheCommand(), function (result) {
-                    cacheLabel.statusOverride = result.code === 0
-                        ? i18nd(root.domain, "Cache emptied")
-                        : i18nd(root.domain, "Could not empty the cache");
+                    if (result.code === 0) {
+                        root.cacheFileCount = 0;
+                        root.cacheTotalBytes = 0;
+                        cacheLabel.statusOverride = i18nd(root.domain, "Cache emptied");
+                    } else {
+                        cacheLabel.statusOverride = i18nd(root.domain, "Could not empty the cache");
+                    }
                 });
             }
         }
@@ -424,5 +598,8 @@ Kirigami.FormLayout {
     Shell {
         id: shell
         visible: false
+        onAvailableChanged: if (available) root.refreshCacheStats()
     }
+
+    Component.onCompleted: root.refreshCacheStats()
 }

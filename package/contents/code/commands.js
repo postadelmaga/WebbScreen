@@ -155,18 +155,97 @@ function downloadCommand(quote, userAgent, cacheDir, url, destination, maxBytes,
         + "mv -f \"$tmp\" " + quotedDestination;
 }
 
-/// Keeps the `keep` most recent images plus `keepFileName`, and sweeps stale
-/// .part files left behind by interrupted downloads.
-function pruneCommand(quote, cacheDir, keep, keepFileName) {
-    return "cd " + quote(cacheDir) + " 2>/dev/null || exit 0; "
-        + "find . -maxdepth 1 -name '*.part' -mmin +60 -delete 2>/dev/null; "
-        + "ls -1t 2>/dev/null | grep -v '\\.part$' | tail -n +" + (keep + 1) + " | "
-        + "while IFS= read -r f; do [ \"$f\" = " + quote(keepFileName) + " ] || rm -f -- \"$f\"; done";
+/// Safe suffix for per-screen active-image pin files inside the shared cache.
+function screenStem(screenKey) {
+    const clean = String(screenKey || "").replace(/[^A-Za-z0-9._-]/g, "_");
+    return clean.length > 0 ? clean : "default";
 }
 
+/// Records which cached image this screen is currently displaying, so another
+/// monitor pruning the shared cache does not delete an image still on screen.
+function pinActiveCommand(quote, cacheDir, fileName, screenKey) {
+    const pinFile = cacheDir + "/.active-" + screenStem(screenKey);
+    return "mkdir -p " + quote(cacheDir) + " 2>/dev/null || exit 0; "
+        + "printf '%s\\n' " + quote(fileName) + " > " + quote(pinFile);
+}
+
+/// Keeps the `keep` most recent images plus `keepFileName` and every image
+/// pinned by an active monitor (`.active-*`), and sweeps stale .part files
+/// left behind by interrupted downloads and abandoned pin files.
+function pruneCommand(quote, cacheDir, keep, keepFileName, screenKey) {
+    const pinStep = keepFileName
+        ? "printf '%s\\n' " + quote(keepFileName) + " > " + quote(".active-" + screenStem(screenKey)) + "; "
+        : "";
+    return "cd " + quote(cacheDir) + " 2>/dev/null || exit 0; "
+        + pinStep
+        + "find . -maxdepth 1 -name '*.part' -mmin +60 -delete 2>/dev/null; "
+        + "find . -maxdepth 1 -name '.active-*' -mtime +7 -delete 2>/dev/null; "
+        + "pinned=$(printf '%s\\n' " + quote(keepFileName || "") + "; cat .active-* 2>/dev/null); "
+        + "ls -1t 2>/dev/null | grep -v '\\.part$' | tail -n +" + (keep + 1) + " | "
+        + "while IFS= read -r f; do "
+        + "printf '%s\\n' \"$pinned\" | grep -Fxq -- \"$f\" || rm -f -- \"$f\"; "
+        + "done";
+}
+
+/// Builds a readable, filesystem-safe filename from an image title while
+/// keeping the extension from `fallbackName`.
+function safeFileName(title, fallbackName) {
+    const fallback = String(fallbackName || "wallpaper.jpg");
+    const extMatch = fallback.match(/(\.[A-Za-z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : ".jpg";
+    const cleaned = String(title || "")
+        .replace(/[\/\\:*?"<>|\x00-\x1f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/^\.+|\.+$/g, "")
+        .slice(0, 120)
+        .trim();
+    return cleaned.length > 0 ? (cleaned + ext) : fallback;
+}
+
+/// Copies `source` into `targetDir/name` without overwriting.
+/// Prints "saved <path>" when copied, or "exists <path>" when already present.
 function saveCopyCommand(quote, source, targetDir, name) {
+    const dest = targetDir + "/" + name;
     return "mkdir -p " + quote(targetDir) + " && "
-        + "cp -n " + quote(source) + " " + quote(targetDir + "/" + name);
+        + "if [ -e " + quote(dest) + " ]; then printf 'exists %s\\n' " + quote(dest) + "; exit 0; fi; "
+        + "cp -- " + quote(source) + " " + quote(dest) + " && printf 'saved %s\\n' " + quote(dest);
+}
+
+/// Sends a best-effort desktop notification when `notify-send` is installed.
+function notifyCommand(quote, summary, body, icon) {
+    return "command -v notify-send >/dev/null 2>&1 || exit 0; "
+        + "notify-send -a 'Webb Screen' -i " + quote(icon || "preferences-desktop-wallpaper")
+        + " -- " + quote(summary) + " " + quote(body);
+}
+
+/// Prints "<count> <bytes>" for cached image files in `cacheDir` (excluding
+/// dotfiles such as `.active-*` and in-flight `*.part` files).
+function cacheStatsCommand(quote, cacheDir) {
+    const dir = cacheDir ? quote(cacheDir) : "\"${XDG_CACHE_HOME:-$HOME/.cache}/webbscreen\"";
+    return "d=" + dir + "; "
+        + "[ -d \"$d\" ] || { printf '0 0\\n'; exit 0; }; "
+        + "c=0; b=0; "
+        + "for f in \"$d\"/*; do "
+        + "[ -f \"$f\" ] || continue; "
+        + "case \"$f\" in *.part) continue;; esac; "
+        + "s=$(wc -c < \"$f\" 2>/dev/null || echo 0); "
+        + "c=$((c + 1)); b=$((b + s)); "
+        + "done; printf '%s %s\\n' \"$c\" \"$b\"";
+}
+
+/// Exits 0 when NetworkManager reports the active connection is metered
+/// (explicitly or guessed, e.g. mobile hotspot), and 1 otherwise. Fails open
+/// (exits 1) on systems without NetworkManager / busctl / nmcli.
+function meteredCheckCommand() {
+    return "if command -v busctl >/dev/null 2>&1; then "
+        + "m=$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager "
+        + "org.freedesktop.NetworkManager Metered 2>/dev/null | awk '{print $2}'); "
+        + "case \"$m\" in 1|3) exit 0;; 0|2|4) exit 1;; esac; "
+        + "fi; "
+        + "if command -v nmcli >/dev/null 2>&1; then "
+        + "nmcli -t -f GENERAL.METERED dev show 2>/dev/null | grep -qi 'yes' && exit 0; "
+        + "fi; exit 1";
 }
 
 function clearCacheCommand() {

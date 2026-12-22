@@ -16,6 +16,14 @@
       <label>Use the Nancy Grace Roman Space Telescope release stream on science.nasa.gov (STScI)</label>
       <default>true</default>
     </entry>
+    <entry name="SourceNasaHubble" type="Bool">
+      <label>Use the Hubble Space Telescope release stream on science.nasa.gov (STScI)</label>
+      <default>true</default>
+    </entry>
+    <entry name="NasaPages" type="Int">
+      <label>Number of 100-item pages to fetch per NASA Science source (1 to 5)</label>
+      <default>2</default>
+    </entry>
     <entry name="SourceEsa" type="Bool">
       <label>Use the ESA/Webb image feed</label>
       <default>true</default>
@@ -68,6 +76,10 @@
       <label>Only use images large enough for the screen in the chosen fill mode</label>
       <default>true</default>
     </entry>
+    <entry name="SkipOnMetered" type="Bool">
+      <label>Pause automatic downloads on metered network connections</label>
+      <default>true</default>
+    </entry>
     <entry name="CachedImageCount" type="Int">
       <label>How many downloaded images to keep on disk</label>
       <default>20</default>
@@ -94,6 +106,10 @@
       <label>Include a short description of the subject in the caption</label>
       <default>true</default>
     </entry>
+    <entry name="ShowInfoInstrument" type="Bool">
+      <label>Include the telescope instrument (such as NIRCam, MIRI, WFC3) in the caption</label>
+      <default>true</default>
+    </entry>
     <entry name="InfoOverlayCorner" type="Int">
       <label>0 - bottom left, 1 - bottom right, 2 - top left, 3 - top right</label>
       <default>1</default>
@@ -118,6 +134,10 @@
     </entry>
     <entry name="CurrentCredit" type="String">
       <label>Credit line of the wallpaper currently shown</label>
+      <default></default>
+    </entry>
+    <entry name="CurrentInstrument" type="String">
+      <label>Telescope instrument used for the wallpaper currently shown</label>
       <default></default>
     </entry>
     <entry name="CurrentSourceName" type="String">
@@ -151,6 +171,10 @@
     <entry name="LastStatusMessage" type="String">
       <label>Last runtime error message, shown in the settings dialog</label>
       <default></default>
+    </entry>
+    <entry name="RefreshRequested" type="Int">
+      <label>Counter incremented by the settings dialog to request an immediate refresh</label>
+      <default>0</default>
     </entry>
 
   </group>

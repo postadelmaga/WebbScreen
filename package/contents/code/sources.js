@@ -14,22 +14,27 @@
  *     infoUrl:     "https://esawebb.org/images/potm2608c/",
  *     date:        1756281600000,             // ms since epoch, 0 when unknown
  *     candidates:  ["https://…large.jpg", …]  // ordered biggest first
+ *     instrument:  "NIRCam",                               // optional, shown on card
  *     mediaText:   "Artist's concept of the …",            // optional
- *     instrument:  "NIRCam",                               // optional
  *   }
  *
- * `mediaText` and `instrument` exist only for the filters in fetchAll() and are
- * dropped once those have run. `mediaText` is the full, untruncated caption:
- * the sentence that gives an illustration away is often the credit line at the
- * very end.
+ * `mediaText` exists only for the filters in fetchAll() and is dropped once
+ * those have run: it is the full, untruncated caption, because the sentence
+ * that gives an illustration away is often the credit line at the very end.
  *
  * Nothing here touches the filesystem: main.qml probes the candidates and
  * picks the largest one that fits the configured download budget.
  */
 
-var UA = "Mozilla/5.0 (X11; Linux x86_64) WebbScreen/1.2 (KDE Plasma wallpaper)";
+var UA = "Mozilla/5.0 (X11; Linux x86_64) WebbScreen/1.3 (KDE Plasma wallpaper)";
 
 var ESA_FEED = "https://esawebb.org/images/feed/";
+// ESA's main RSS feed omits categories, while its category feeds carry the
+// same 25-item cap — so any item recent enough to appear in the main feed and
+// filed under one of these categories is guaranteed to appear here as well.
+var ESA_NOT_PHOTO_FEEDS = [
+    "https://esawebb.org/images/feed/category/graphics/"
+];
 // "large" is the release JPEG at its own size, which the feed does not state;
 // the download is measured instead. The wallpaper sizes are fixed crops cut
 // from it, enlarged when it is smaller than they are. "screen" keeps the
@@ -56,6 +61,13 @@ var NASA_SCIENCE_ROMAN_IMAGES = 22809; // science-org "roman-images": Roman scie
 // science-org terms for non-photographic Roman assets: artist concepts,
 // infographics.
 var NASA_SCIENCE_ROMAN_NOT_PHOTOS = [26318, 26319];
+var NASA_SCIENCE_HUBBLE_IMAGES = 9369; // science-org "hubble-images": Hubble science stills
+// Hubble assets occasionally share Webb's non-photo terms when cross-tagged;
+// Hubble-specific illustrations and compass images are filtered by isPhotograph().
+var NASA_SCIENCE_HUBBLE_NOT_PHOTOS = NASA_SCIENCE_NOT_PHOTOS;
+var NASA_SCIENCE_PER_PAGE = 100;
+var NASA_SCIENCE_DEFAULT_PAGES = 2;
+var NASA_SCIENCE_MAX_PAGES = 5;
 // assets.science.nasa.gov/dynamicimage/ silently falls back to a 1280 px
 // thumbnail when asked for a width above 5000.
 var NASA_SCIENCE_MAX_WIDTH = 5000;
@@ -83,16 +95,17 @@ var JWST_API = "https://api.jwstapi.com/all/type/jpg";
 //
 // The apostrophe class covers both the plain and the typographic one: ESA and
 // NASA write "artist’s concept" with U+2019.
-var NON_PHOTO_TITLE = /artist['’]?s?[\s-]*(concept|impression|rendering|illustration|view)|\b(illustration|illustrated|artwork|infographic|diagram|schematic|light ?curve|animation|simulation|annotated|compass|collage|side-?by-?side|compar(ison|ed)|contour|poster|timeline|screenshot|stamps?|visuali[sz]ation)\b|\bspectr(um|a|oscopy)\b/i;
-var NON_PHOTO_MEDIUM = /artist['’]?s?[\s-]*(concept|impression|illustration|rendering|view)|\b(illustration|illustrated|artwork|infographic|schematic|screenshot|photo ?illustration)\b/i;
+var NON_PHOTO_TITLE = /artist['’]?s?[\s-]*(concept|impression|rendering|illustration|view)|\b(illustrations?|illustrated|artwork|infographics?|graphics?|diagrams?|schematics?|light ?curves?|animations?|simulat(ion|ed)|annotated|compass|collages?|side-?by-?side|compar(ison|ed)|contour|posters?|timelines?|screenshots?|stamps?|visuali[sz]ations?|charts?|graphs?)\b|\bspectr(um|a|oscopy)\b/i;
+var NON_PHOTO_MEDIUM = /artist['’]?s?[\s-]*(concept|impression|illustration|rendering|view)|\b(illustration|illustrated|artwork|infographic|schematic|screenshot|photo ?illustration|photo ?montage)\b|\b(this|a)\s+graphic\b|\bgraphic\s*:/i;
 var NON_PHOTO_TEXT = /artist['’]?s?[\s-]*(concept|impression|illustration|rendering)/i;
 
 // The Webb release stream is not only sky: it also carries the observatory's
-// public life — hardware on show at a museum, an award, a stamp issue. Those
-// are photographs, so the vocabularies above pass them, but nobody wants one
-// as a wallpaper. Matched against titles only: "mirror", "panel" and "tour"
-// belong to a caption about a real nebula as readily as to a press event.
-var NON_SKY_TITLE = /\b(hall of fame|award|ceremony|exhibit(ion)?|museum|smithsonian|hangar|clean ?room|pathfinder|mock-?up|logo|postage)\b/i;
+// public life — hardware on show at a museum, an award, a stamp issue, or
+// promotional calendars. Those are photographs (or announcements), so the
+// vocabularies above pass them, but nobody wants one as a wallpaper. Matched
+// against titles only: "mirror", "panel" and "tour" belong to a caption about
+// a real nebula as readily as to a press event.
+var NON_SKY_TITLE = /\b(hall of fame|award|ceremony|exhibit(ion)?|museum|smithsonian|hangar|clean ?room|pathfinder|mock-?up|logo|postage|calendar|cover page|lithograph|science writer|sunshield|mirror segment|fairing|ariane|kourou|launch ?pad|liftoff|selfie|press conference|technicians?|engineers?)\b/i;
 
 /// Folds the separators the sources use inside filenames into spaces, so that
 /// "Wasp-96_b_transmission_spectrum" reads as words. Without this the \b in
@@ -116,9 +129,11 @@ function isPhotograph(entry) {
 // ones, under the same release. A picture that names another telescope and
 // not the source's own mission is that other telescope's.
 var WEBB = /\b(webb|jwst|nircam|miri|nirspec|niriss)\b/i;
-var OTHER_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2|acs|chandra|spitzer|roman|rst)\b/i;
+var OTHER_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2?|acs|nicmos|stis|chandra|spitzer|roman|rst)\b/i;
 var ROMAN = /\b(roman|rst|wfi|coronagraph)\b/i;
-var NON_ROMAN_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2|acs|chandra|spitzer|webb|jwst|nircam|miri|nirspec|niriss|vista|vircam)\b/i;
+var NON_ROMAN_TELESCOPE = /\b(hubble|hst|wfc3|wfpc2?|acs|nicmos|stis|chandra|spitzer|webb|jwst|nircam|miri|nirspec|niriss|vista|vircam)\b/i;
+var HUBBLE = /\b(hubble|hst|wfc3|wfpc2?|acs|nicmos|stis|cos|foc|fos)\b/i;
+var NON_HUBBLE_TELESCOPE = /\b(webb|jwst|nircam|miri|nirspec|niriss|roman|rst|wfi|chandra|spitzer|vista|vircam)\b/i;
 
 function isWebb(entry) {
     const text = words(entry.title) + " | " + words(entry.instrument);
@@ -130,8 +145,60 @@ function isRoman(entry) {
     return ROMAN.test(text) || !NON_ROMAN_TELESCOPE.test(text);
 }
 
+function isHubble(entry) {
+    const text = words(entry.title) + " | " + words(entry.instrument);
+    return HUBBLE.test(text) || !NON_HUBBLE_TELESCOPE.test(text);
+}
+
 function isOwnMission(entry) {
-    return entry.source === "nasaroman" ? isRoman(entry) : isWebb(entry);
+    if (entry.source === "nasaroman") {
+        return isRoman(entry);
+    }
+    if (entry.source === "nasahubble") {
+        return isHubble(entry);
+    }
+    return isWebb(entry);
+}
+
+var INSTRUMENT_LABELS = [
+    ["NIRCam", /\bnircam\b/i],
+    ["MIRI", /\bmiri\b/i],
+    ["NIRSpec", /\bnirspec\b/i],
+    ["NIRISS", /\bniriss\b/i],
+    ["WFI", /\bwfi\b/i],
+    ["WFC3", /\bwfc3\b/i],
+    ["ACS", /\bacs\b/i],
+    ["WFPC2", /\bwfpc2\b/i],
+    ["STIS", /\bstis\b/i],
+    ["NICMOS", /\bnicmos\b/i]
+];
+
+/// Normalises NASA's free-form `data_instrument` metadata for display on the
+/// caption card (e.g. "Hubble> ACS/WFC Webb> NIRCam" -> "Hubble: ACS/WFC · Webb: NIRCam").
+function formatInstrument(raw) {
+    const clean = stripHtml(raw);
+    if (!clean) {
+        return "";
+    }
+    return clean
+        .replace(/\s*>\s*/g, ": ")
+        .replace(/\s*;\s*/g, " · ")
+        .replace(/\s+(?=(?:Webb|Hubble|Roman|Chandra|Spitzer):)/g, " · ")
+        .replace(/(?:\s*·\s*)+/g, " · ")
+        .trim();
+}
+
+/// Extracts well-known instrument names from a title when the source does not
+/// carry a structured instrument field (ESA/Webb).
+function extractInstrument(title) {
+    const found = [];
+    const text = words(title);
+    INSTRUMENT_LABELS.forEach(function (pair) {
+        if (pair[1].test(text)) {
+            found.push(pair[0]);
+        }
+    });
+    return found.join(", ");
 }
 
 /* ------------------------------------------------------------------ utils */
@@ -384,22 +451,42 @@ function chooseVariants(variants, cfg) {
 
 /* ------------------------------------------------------------------ ESA/Webb */
 
+function esaSlug(item) {
+    const link = tagText(item, "link") || tagText(item, "guid");
+    const slugMatch = link.match(/\/images\/([^\/]+)\/?$/);
+    if (slugMatch) {
+        return slugMatch[1];
+    }
+    const enclosure = tagAttr(item, "enclosure", "url");
+    return enclosure ? enclosure.replace(/^.*\//, "").replace(/\.[a-z]+$/i, "") : "";
+}
+
 function esa(cfg, done) {
-    httpGet(ESA_FEED, null, function (err, text) {
-        if (err) {
-            done([], err);
+    const excludeFeeds = cfg.photographsOnly ? ESA_NOT_PHOTO_FEEDS : [];
+    let pending = 1 + excludeFeeds.length;
+    let mainText = null;
+    let mainErr = null;
+    const excluded = Object.create(null);
+
+    function finish() {
+        if (--pending > 0) {
+            return;
+        }
+        if (mainErr) {
+            done([], mainErr);
             return;
         }
         const list = [];
-        rssItems(text).forEach(function (item) {
+        rssItems(mainText).forEach(function (item) {
             const enclosure = tagAttr(item, "enclosure", "url");
             if (!enclosure || !/\/archives\/images\/[^\/]+\//.test(enclosure)) {
                 return;
             }
+            const slug = esaSlug(item);
+            if (slug && excluded[slug.toLowerCase()]) {
+                return;
+            }
             const link = tagText(item, "link") || tagText(item, "guid");
-            const slugMatch = link.match(/\/images\/([^\/]+)\/?$/);
-            const slug = slugMatch ? slugMatch[1]
-                                   : enclosure.replace(/^.*\//, "").replace(/\.[a-z]+$/i, "");
 
             // Not reordered for matchScreen: a wallpaper crop is only as sharp
             // as the original it was cut from, and that size is unknown until
@@ -413,21 +500,43 @@ function esa(cfg, done) {
                 return;
             }
 
+            const title = stripHtml(tagText(item, "title"));
             const caption = stripHtml(tagText(item, "description"));
             list.push({
                 id: "esa:" + slug,
                 source: "esa",
                 sourceName: "ESA/Webb",
-                title: stripHtml(tagText(item, "title")),
+                title: title,
                 description: truncate(caption, DESCRIPTION_LENGTH),
                 mediaText: caption,
                 credit: "ESA/Webb, NASA & CSA",
                 infoUrl: link,
                 date: parseDate(tagText(item, "pubDate")),
-                candidates: candidates
+                candidates: candidates,
+                instrument: extractInstrument(title)
             });
         });
         done(list, null);
+    }
+
+    httpGet(ESA_FEED, null, function (err, text) {
+        mainErr = err;
+        mainText = text;
+        finish();
+    });
+
+    excludeFeeds.forEach(function (url) {
+        httpGet(url, null, function (err, text) {
+            if (!err && text) {
+                rssItems(text).forEach(function (item) {
+                    const slug = esaSlug(item);
+                    if (slug) {
+                        excluded[slug.toLowerCase()] = true;
+                    }
+                });
+            }
+            finish();
+        });
     });
 }
 
@@ -449,69 +558,125 @@ var NASA_SCIENCE_SOURCES = {
         defaultCredit: "NASA, STScI, Caltech/IPAC",
         imagesTerm: NASA_SCIENCE_ROMAN_IMAGES,
         notPhotoTerms: NASA_SCIENCE_ROMAN_NOT_PHOTOS
+    },
+    nasahubble: {
+        source: "nasahubble",
+        sourceName: "NASA Science — Hubble",
+        idPrefix: "nasahubble:",
+        defaultCredit: "NASA, ESA, STScI",
+        imagesTerm: NASA_SCIENCE_HUBBLE_IMAGES,
+        notPhotoTerms: NASA_SCIENCE_HUBBLE_NOT_PHOTOS
     }
 };
 
-// The pictures sit behind an on-the-fly rendition service that answers neither
-// Content-Length nor range requests, so the size of a variant cannot be probed:
-// it is estimated from the rendition's pixel count instead, and main.qml
-// re-checks the real size once the file has landed.
-function fetchNasaScience(spec, cfg, done) {
+function nasaScienceUrl(spec, cfg, page) {
     let url = NASA_SCIENCE_API
         + "?science-org=" + spec.imagesTerm
-        + "&per_page=100&orderby=date&order=desc"
+        + "&per_page=" + NASA_SCIENCE_PER_PAGE
+        + "&page=" + page
+        + "&orderby=date&order=desc"
         + "&_fields=" + encodeURIComponent("id,slug,date_gmt,link,title,excerpt,"
                                            + "acf.downloads,acf.data_instrument,acf.credits,acf.description");
     if (cfg.photographsOnly && spec.notPhotoTerms.length > 0) {
         url += "&science-org_exclude=" + spec.notPhotoTerms.join(",");
     }
+    return url;
+}
 
-    httpGet(url, null, function (err, text) {
+function parseNasaScienceItems(spec, items, budget, cfg) {
+    const list = [];
+    items.forEach(function (item) {
+        const acf = item.acf || {};
+        const master = nasaScienceMaster(acf.downloads);
+        if (!master) {
+            return;
+        }
+        const candidates = nasaScienceCandidates(master, budget, cfg);
+        if (candidates.length === 0) {
+            return;
+        }
+        const credit = stripHtml(acf.credits);
+        const rawDescription = (item.excerpt && item.excerpt.rendered) || acf.description || "";
+        const title = stripHtml((item.title || {}).rendered);
+        list.push({
+            id: spec.idPrefix + (item.slug || item.id),
+            source: spec.source,
+            sourceName: spec.sourceName,
+            title: title,
+            description: stripHtml(rawDescription, DESCRIPTION_LENGTH),
+            mediaText: credit,
+            credit: credit || spec.defaultCredit,
+            infoUrl: item.link,
+            date: parseDate(item.date_gmt ? item.date_gmt + "Z" : item.date),
+            candidates: candidates,
+            instrument: formatInstrument(acf.data_instrument) || extractInstrument(title)
+        });
+    });
+    return list;
+}
+
+// The pictures sit behind an on-the-fly rendition service that answers neither
+// Content-Length nor range requests, so the size of a variant cannot be probed:
+// it is estimated from the rendition's pixel count instead, and main.qml
+// re-checks the real size once the file has landed.
+//
+// Page 1 is fetched first; when a source fills the page (100 items) and the
+// caller wants a deeper pool, pages 2..N are fetched in parallel so smaller
+// archives like Roman never trigger unnecessary HTTP 400 page-out-of-range
+// responses.
+function fetchNasaScience(spec, cfg, done) {
+    const requestedPages = Math.max(1, Math.min(NASA_SCIENCE_MAX_PAGES,
+        parseInt(cfg.nasaPages, 10) || NASA_SCIENCE_DEFAULT_PAGES));
+    const budget = cfg.maxBytes || (25 * 1024 * 1024);
+
+    httpGet(nasaScienceUrl(spec, cfg, 1), null, function (err, text) {
         if (err) {
             done([], err);
             return;
         }
-        let items;
+        let page1;
         try {
-            items = JSON.parse(text);
+            page1 = JSON.parse(text);
         } catch (e) {
             done([], "science.nasa.gov: malformed JSON");
             return;
         }
-        if (!Array.isArray(items)) {
+        if (!Array.isArray(page1)) {
             done([], "science.nasa.gov: unexpected payload");
             return;
         }
+        if (requestedPages <= 1 || page1.length < NASA_SCIENCE_PER_PAGE) {
+            done(parseNasaScienceItems(spec, page1, budget, cfg), null);
+            return;
+        }
 
-        const budget = cfg.maxBytes || (25 * 1024 * 1024);
-        const list = [];
-        items.forEach(function (item) {
-            const acf = item.acf || {};
-            const master = nasaScienceMaster(acf.downloads);
-            if (!master) {
-                return;
-            }
-            const candidates = nasaScienceCandidates(master, budget, cfg);
-            if (candidates.length === 0) {
-                return;
-            }
-            const credit = stripHtml(acf.credits);
-            const rawDescription = (item.excerpt && item.excerpt.rendered) || acf.description || "";
-            list.push({
-                id: spec.idPrefix + (item.slug || item.id),
-                source: spec.source,
-                sourceName: spec.sourceName,
-                title: stripHtml((item.title || {}).rendered),
-                description: stripHtml(rawDescription, DESCRIPTION_LENGTH),
-                mediaText: credit,
-                credit: credit || spec.defaultCredit,
-                infoUrl: item.link,
-                date: parseDate(item.date_gmt ? item.date_gmt + "Z" : item.date),
-                candidates: candidates,
-                instrument: stripHtml(acf.data_instrument)
-            });
-        });
-        done(list, null);
+        const pages = [page1];
+        let pending = requestedPages - 1;
+        for (let p = 2; p <= requestedPages; ++p) {
+            (function (pageNum) {
+                httpGet(nasaScienceUrl(spec, cfg, pageNum), null, function (pageErr, pageText) {
+                    if (!pageErr && pageText) {
+                        try {
+                            const parsed = JSON.parse(pageText);
+                            if (Array.isArray(parsed)) {
+                                pages[pageNum - 1] = parsed;
+                            }
+                        } catch (e) {
+                            // Ignore malformed extra page; page 1 already succeeded.
+                        }
+                    }
+                    if (--pending === 0) {
+                        let allItems = [];
+                        for (let i = 0; i < pages.length; ++i) {
+                            if (Array.isArray(pages[i])) {
+                                allItems = allItems.concat(pages[i]);
+                            }
+                        }
+                        done(parseNasaScienceItems(spec, allItems, budget, cfg), null);
+                    }
+                });
+            })(p);
+        }
     });
 }
 
@@ -521,6 +686,10 @@ function nasascience(cfg, done) {
 
 function nasaroman(cfg, done) {
     fetchNasaScience(NASA_SCIENCE_SOURCES.nasaroman, cfg, done);
+}
+
+function nasahubble(cfg, done) {
+    fetchNasaScience(NASA_SCIENCE_SOURCES.nasahubble, cfg, done);
 }
 
 /// The asset's own file. Every other download listed beside it is a rendition
@@ -651,6 +820,7 @@ function jwstapi(cfg, done) {
 var PROVIDERS = {
     nasascience: nasascience,
     nasaroman: nasaroman,
+    nasahubble: nasahubble,
     esa: esa,
     jwstapi: jwstapi
 };
@@ -696,7 +866,6 @@ function fetchAll(cfg, done) {
             // for a quarter of an hour and only needs what the caption shows.
             entries.forEach(function (entry) {
                 delete entry.mediaText;
-                delete entry.instrument;
             });
             done(entries, errors);
         });

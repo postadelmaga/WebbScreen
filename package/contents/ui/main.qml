@@ -95,6 +95,9 @@ WallpaperItem {
         if (root.configuration.SourceNasaRoman) {
             enabled.push("nasaroman");
         }
+        if (root.configuration.SourceNasaHubble) {
+            enabled.push("nasahubble");
+        }
         if (root.configuration.SourceEsa) {
             enabled.push("esa");
         }
@@ -103,6 +106,7 @@ WallpaperItem {
         }
         return {
             enabledSources: enabled,
+            nasaPages: root.configuration.NasaPages,
             maxBytes: root.maxBytes(),
             skipLowResolution: root.configuration.SkipLowResolution,
             targetWidth: root.targetWidth(),
@@ -206,6 +210,7 @@ WallpaperItem {
                 title: entry.title,
                 description: entry.description,
                 credit: entry.credit,
+                instrument: entry.instrument || "",
                 sourceName: entry.sourceName,
                 infoUrl: entry.infoUrl,
                 path: path,
@@ -231,10 +236,51 @@ WallpaperItem {
         return root.pool.length > 0 && (Date.now() - root.poolFetchedAt) < root.poolTtlMs;
     }
 
+    function screenKey() {
+        return (Screen && Screen.name) ? String(Screen.name) : "default";
+    }
+
+    function pinCurrentInCache(pathOrUrl) {
+        if (!shell.isAvailable()) {
+            return;
+        }
+        const path = String(pathOrUrl || "");
+        const prefix = root.cacheDir + "/";
+        if (path.indexOf(prefix) !== 0) {
+            return;
+        }
+        const fileName = path.slice(prefix.length);
+        if (fileName.length > 0 && fileName.indexOf("/") === -1) {
+            shell.run(Commands.pinActiveCommand(shell.quote, root.cacheDir, fileName, root.screenKey()), null);
+        }
+    }
+
+    /// Runs `proceed()` unless this is an automatic operation on a metered
+    /// network connection and SkipOnMetered is enabled.
+    function runIfUnmetered(force, op, proceed) {
+        if (force || !root.configuration.SkipOnMetered || !shell.isAvailable()) {
+            proceed();
+            return;
+        }
+        shell.run(Commands.meteredCheckCommand(), function (result) {
+            if (op !== root.operationId) {
+                return;
+            }
+            if (result.code === 0) {
+                console.log("WebbScreen: skipping automatic download on metered connection");
+                root.busy = false;
+                root.ensureRotation();
+                return;
+            }
+            proceed();
+        });
+    }
+
     function markSeen(id) {
         const seen = (root.configuration.SeenIds || []).filter(entryId => entryId !== id);
         seen.push(id);
-        root.configuration.SeenIds = seen.slice(Math.max(0, seen.length - 300));
+        const cap = Math.max(300, root.pool.length + 100);
+        root.configuration.SeenIds = seen.slice(Math.max(0, seen.length - cap));
     }
 
     /* ------------------------------------------------------------ scheduling */
@@ -360,7 +406,7 @@ WallpaperItem {
      * still fresh so the switch costs one download instead of a full round of
      * source queries.
      */
-    function advance() {
+    function advance(manual) {
         if (root.busy) {
             return;
         }
@@ -375,34 +421,46 @@ WallpaperItem {
             root.markSeen(root.configuration.CurrentId);
         }
         if (!root.poolIsFresh()) {
-            root.update(true);
+            root.update(true, !!manual);
             return;
         }
         const op = ++root.operationId;
         root.busy = true;
-        root.queue = root.orderPool(root.pool);
-        root.attempt = 0;
-        root.tryNextCandidate(op);
+        root.runIfUnmetered(!!manual, op, function () {
+            if (op !== root.operationId) {
+                return;
+            }
+            root.queue = root.orderPool(root.pool);
+            root.attempt = 0;
+            root.tryNextCandidate(op);
+        });
     }
 
     /**
      * Queries the enabled sources and, when a change is due, switches the
-     * wallpaper. `force` bypasses the update policy (used by the context menu).
+     * wallpaper. `force` bypasses the update policy; `userInitiated` (defaults
+     * to `force`) also bypasses the metered-connection guard.
      */
-    function update(force) {
+    function update(force, userInitiated) {
         if (root.busy) {
             return;
         }
         if (!force && root.configuration.UpdateMode === 2) {
             return;
         }
+        const bypassMetered = userInitiated !== undefined ? !!userInitiated : !!force;
         const op = ++root.operationId;
         root.busy = true;
-        Sources.fetchAll(root.sourceConfig(), function (entries, errors) {
+        root.runIfUnmetered(bypassMetered, op, function () {
             if (op !== root.operationId) {
                 return;
             }
-            root.onEntriesFetched(entries, errors, force, op);
+            Sources.fetchAll(root.sourceConfig(), function (entries, errors) {
+                if (op !== root.operationId) {
+                    return;
+                }
+                root.onEntriesFetched(entries, errors, force, op);
+            });
         });
     }
 
@@ -632,10 +690,12 @@ WallpaperItem {
         root.configuration.CurrentTitle = entry.title;
         root.configuration.CurrentDescription = entry.description;
         root.configuration.CurrentCredit = entry.credit;
+        root.configuration.CurrentInstrument = entry.instrument || "";
         root.configuration.CurrentSourceName = entry.sourceName;
         root.configuration.CurrentInfoUrl = entry.infoUrl;
         root.configuration.HistoryIndex = historyIndex;
         root.configuration.LastUpdateTime = new Date().toISOString();
+        root.pinCurrentInCache(pathOrUrl);
         root.setStatus("");
         root.busy = false;
         root.restartRotation();
@@ -644,7 +704,7 @@ WallpaperItem {
     function pruneCache(keepFileName) {
         const command = Commands.pruneCommand(shell.quote, root.cacheDir,
                                               Math.max(1, root.configuration.CachedImageCount),
-                                              keepFileName);
+                                              keepFileName, root.screenKey());
         shell.run(command, null);
     }
 
@@ -653,17 +713,28 @@ WallpaperItem {
         if (path.length === 0 || /^[a-z]+:\/\//.test(path)) {
             return;
         }
-        const name = path.replace(/^.*\//, "");
+        const fallbackName = path.replace(/^.*\//, "");
+        const name = Commands.safeFileName(root.configuration.CurrentTitle, fallbackName);
         shell.run(Commands.saveCopyCommand(shell.quote, path, root.picturesDir, name),
                   function (result) {
                       if (result.code === 0) {
-                          console.log("WebbScreen: saved copy to", root.picturesDir);
+                          const alreadyExists = /^exists\s/.test(result.stdout.trim());
+                          const summary = alreadyExists
+                              ? i18nd(root.domain, "Already saved in Pictures")
+                              : i18nd(root.domain, "Saved copy to Pictures");
+                          const body = root.picturesDir + "/" + name;
+                          console.log("WebbScreen:", summary, body);
+                          shell.run(Commands.notifyCommand(shell.quote, summary, body, "document-save-symbolic"), null);
+                      } else {
+                          const summary = i18nd(root.domain, "Could not save copy");
+                          console.warn("WebbScreen: saveCopy failed", result.stderr);
+                          shell.run(Commands.notifyCommand(shell.quote, summary, result.stderr || root.picturesDir, "dialog-error"), null);
                       }
                   });
     }
 
     function nextImage() {
-        root.advance();
+        root.advance(true);
     }
 
     /* ------------------------------------------------------------ actions */
@@ -861,6 +932,7 @@ WallpaperItem {
         visible: root.configuration.ShowInfoOverlay && title.length > 0
         corner: root.configuration.InfoOverlayCorner
         title: root.configuration.CurrentTitle
+        instrument: root.configuration.ShowInfoInstrument ? root.configuration.CurrentInstrument : ""
         description: root.configuration.ShowInfoDescription ? root.configuration.CurrentDescription : ""
         credit: root.configuration.CurrentCredit
         sourceName: root.configuration.CurrentSourceName
@@ -912,7 +984,7 @@ WallpaperItem {
         id: rotateTimer
         repeat: true
         triggeredOnStart: false
-        onTriggered: root.advance()
+        onTriggered: root.advance(false)
     }
 
     /**
@@ -947,6 +1019,8 @@ WallpaperItem {
         // just switched off would keep supplying images for another 15 minutes.
         function onSourceNasaScienceChanged() { root.resetPool(); }
         function onSourceNasaRomanChanged() { root.resetPool(); }
+        function onSourceNasaHubbleChanged() { root.resetPool(); }
+        function onNasaPagesChanged() { root.resetPool(); }
         function onSourceEsaChanged() { root.resetPool(); }
         function onSourceJwstApiChanged() { root.resetPool(); }
         function onJwstApiKeyChanged() { root.resetPool(); }
@@ -959,9 +1033,16 @@ WallpaperItem {
         function onUpdateModeChanged() { root.rescheduleTimer(); }
         function onUpdateIntervalSecondsChanged() { root.rescheduleTimer(); }
         function onCheckIntervalMinutesChanged() { root.rescheduleTimer(); }
+        function onRefreshRequestedChanged() {
+            if (root.configuration.RefreshRequested > 0) {
+                root.resetPool();
+                root.update(true);
+            }
+        }
     }
 
     Component.onCompleted: {
+        root.pinCurrentInCache(root.configuration.CurrentImagePath);
         imageView.loadImage();
         rescheduleTimer();
         startupTimer.start();

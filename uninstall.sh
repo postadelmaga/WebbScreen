@@ -5,8 +5,10 @@
 set -eu
 
 ID="org.kde.webbscreen"
+DOMAIN="plasma_wallpaper_$ID"
 
 kpackagetool6 --type Plasma/Wallpaper --remove "$ID" || true
 rm -rf -- "${XDG_CACHE_HOME:-$HOME/.cache}/webbscreen"
+rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/locale/*/LC_MESSAGES/"$DOMAIN.mo"
 
-echo "Removed $ID and its cache."
+echo "Removed $ID, its translations, and its cache."

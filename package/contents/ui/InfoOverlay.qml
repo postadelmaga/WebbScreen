@@ -16,6 +16,7 @@ Item {
     /// 0 bottom left, 1 bottom right, 2 top left, 3 top right
     property int corner: 1
     property string title: ""
+    property string instrument: ""
     property string description: ""
     property string credit: ""
     property string sourceName: ""
@@ -45,6 +46,7 @@ Item {
         // Hug the text, but never grow past a comfortable reading measure.
         width: Math.min(overlay.maxContentWidth,
                         Math.max(titleLabel.implicitWidth,
+                                 instrumentLabel.visible ? instrumentLabel.implicitWidth : 0,
                                  descriptionLabel.visible ? descriptionLabel.implicitWidth : 0,
                                  creditLabel.visible ? creditLabel.implicitWidth : 0))
                + overlay.padding * 2
@@ -64,6 +66,20 @@ Item {
                 text: overlay.title
                 color: "white"
                 font.bold: true
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                horizontalAlignment: overlay.alignment
+            }
+
+            QQC2.Label {
+                id: instrumentLabel
+                Layout.fillWidth: true
+                visible: overlay.instrument.length > 0
+                text: overlay.instrument
+                color: "#a8d8ff"
+                opacity: 0.95
+                font: Kirigami.Theme.smallFont
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
                 elide: Text.ElideRight

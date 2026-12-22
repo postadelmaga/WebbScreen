@@ -4,7 +4,7 @@ Material for updating the product listing on [openDesktop](https://www.opendeskt
 
 - **Product URL**: https://www.opendesktop.org/p/2370853/
 - **Category**: `Plasma 6` → `Plasma 6 Wallpaper Plugins` (`store.kde.org/browse?cat=715`)
-- **Archive to upload**: `webbscreen-1.2.0.tar.gz` (generated via `tar -czf webbscreen-1.2.0.tar.gz -C package .`, same archive attached to the GitHub release). Upload as a **File** (not an external link) and archive/deactivate the previous version so Plasma proposes the upgrade.
+- **Archive to upload**: `webbscreen-1.3.0.tar.gz` (generated via `tar -czf webbscreen-1.3.0.tar.gz -C package .`, same archive attached to the GitHub release). Upload as a **File** (not an external link) and archive/deactivate the previous version so Plasma proposes the upgrade.
 
 ## Title
 
@@ -15,13 +15,13 @@ Webb Screen
 ## Summary / One-liner
 
 ```text
-Always-fresh James Webb and Nancy Grace Roman Space Telescope imagery on your desktop — every new release, sized for your screen, pure QML.
+Always-fresh James Webb, Nancy Grace Roman and Hubble Space Telescope imagery on your desktop — every new release, sized for your screen, pure QML.
 ```
 
 ## Version
 
 ```text
-1.2.0
+1.3.0
 ```
 
 ## License
@@ -39,19 +39,20 @@ https://github.com/postadelmaga/WebbScreen
 ## Tags
 
 ```text
-plasma6 wallpaper wallpaper-plugin jwst james-webb roman nasa esa astronomy space qml kde
+plasma6 wallpaper wallpaper-plugin jwst james-webb roman hubble nasa esa astronomy space qml kde
 ```
 
 ## Description
 
 ```text
-Webb Screen keeps your Plasma 6 desktop stocked with fresh imagery from the James Webb and Nancy Grace Roman space telescopes. Every new Webb and Roman release is picked up as it is published — each of its pictures, not just the press cover — sized for your screen, and named in a small card on the desktop.
+Webb Screen keeps your Plasma 6 desktop stocked with fresh imagery from the James Webb, Nancy Grace Roman and Hubble space telescopes. Every new release is picked up as it is published — each of its pictures, not just the press cover — sized for your screen, and named in a small card on the desktop.
 
 Pure QML: nothing to compile. Downloads and cache housekeeping run through curl when Plasma's "executable" data engine (plasma5support) is present, and fall back cleanly to pure-QML HEAD probing and direct streaming when it is not.
 
 SOURCES, EACH TOGGLEABLE
  • NASA Science — Webb (science.nasa.gov) — the stream that inherited webbtelescope.org. Every picture of every release, each with its native size and image credit; the main source.
  • NASA Science — Roman (science.nasa.gov) — official wide-field science imagery from the Nancy Grace Roman Space Telescope on science.nasa.gov (STScI).
+ • NASA Science — Hubble (science.nasa.gov) — official science imagery from the Hubble Space Telescope on science.nasa.gov (STScI).
  • ESA/Webb (esawebb.org) — the same joint releases, plus ESA's own Picture of the Month, which appears nowhere else. A picture published by both is shown once.
  • jwstapi.com (MAST) — raw instrument products; off by default, needs a key.
 
@@ -80,9 +81,9 @@ REQUIREMENTS
 KDE Plasma 6, kpackagetool6 (kf6-package); curl and file (optional, for local disk caching and size verification).
 
 INSTALL FROM THIS ARCHIVE
-  kpackagetool6 --type Plasma/Wallpaper --install webbscreen-1.2.0.tar.gz
+  kpackagetool6 --type Plasma/Wallpaper --install webbscreen-1.3.0.tar.gz
   systemctl --user restart plasma-plasmashell.service
-Upgrading from 1.0.x / 1.1.x: use --upgrade instead of --install.
+Upgrading from 1.0.x / 1.1.x / 1.2.x: use --upgrade instead of --install.
 Then right-click the desktop → Configure Desktop and Wallpaper → wallpaper type "Webb Screen".
 
 Source, issue tracker and installer script:
@@ -94,6 +95,7 @@ Licensed GPL-3.0-or-later. The images belong to their respective missions — NA
 ## Changelog
 
 ```text
+1.3.0 — adds Hubble Space Telescope imagery (science.nasa.gov), multi-page NASA archive depth, ESA Graphics category and tighter non-sky filtering, telescope instrument on the caption card, readable filenames & desktop notifications when saving copies, metered-connection pause, multi-monitor cache protection, status/cache controls in settings, Italian translation and automated tests/CI.
 1.2.0 — adds Nancy Grace Roman Space Telescope imagery (science.nasa.gov); fixes NASA dynamicimage >5000 px thumbnail fallback, rotation timer starvation during polls, async race conditions, HTML error cache validation and ComboBox Defaults sync; removes hard plasma5support import with pure-QML HEAD fallback; keeps the caption card clear of Plasma panels; surfaces the last error in settings.
 1.1.0 — picks up new Webb releases again (the main source had stalled); every picture sized for your screen and fill mode, never enlarged; Flickr and the NASA Image Library dropped; see the GitHub release notes.
 1.0.1 — fixes a freeze once every image in the pool had been shown; see the GitHub release notes.

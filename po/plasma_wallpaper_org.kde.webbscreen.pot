@@ -1,0 +1,523 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR postadelmaga
+# This file is distributed under the same license as the Webb Screen package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Webb Screen\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-22 08:48+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: package/contents/ui/config.qml:36
+msgid "Never"
+msgstr ""
+
+#: package/contents/ui/config.qml:71
+msgid "%1 B"
+msgstr ""
+
+#: package/contents/ui/config.qml:74
+msgid "%1 KB"
+msgstr ""
+
+#: package/contents/ui/config.qml:76 package/contents/ui/config.qml:344
+msgid "%1 MB"
+msgstr ""
+
+#: package/contents/ui/config.qml:129
+msgid "Last error: %1"
+msgstr ""
+
+#: package/contents/ui/config.qml:136
+msgid "Image sources"
+msgstr ""
+
+#: package/contents/ui/config.qml:140
+msgid "Use:"
+msgstr ""
+
+#: package/contents/ui/config.qml:145
+msgid "NASA Science — Webb releases (science.nasa.gov)"
+msgstr ""
+
+#: package/contents/ui/config.qml:150
+msgid ""
+"STScI's webbtelescope.org has been retired and now redirects here. Every "
+"picture of every Webb release, each at its native resolution — the main "
+"source."
+msgstr ""
+
+#: package/contents/ui/config.qml:159
+msgid "NASA Science — Roman releases (science.nasa.gov)"
+msgstr ""
+
+#: package/contents/ui/config.qml:164
+msgid ""
+"Official wide-field science imagery from the Nancy Grace Roman Space "
+"Telescope on science.nasa.gov (STScI)."
+msgstr ""
+
+#: package/contents/ui/config.qml:173
+msgid "NASA Science — Hubble releases (science.nasa.gov)"
+msgstr ""
+
+#: package/contents/ui/config.qml:178
+msgid ""
+"Official science imagery from the Hubble Space Telescope on science.nasa.gov "
+"(STScI)."
+msgstr ""
+
+#: package/contents/ui/config.qml:187
+msgid "ESA/Webb gallery (esawebb.org)"
+msgstr ""
+
+#: package/contents/ui/config.qml:192
+msgid ""
+"Carries the same joint releases as NASA — duplicates are merged — plus ESA's "
+"own Picture of the Month, which only appears here."
+msgstr ""
+
+#: package/contents/ui/config.qml:198
+msgid "jwstapi.com (raw MAST previews)"
+msgstr ""
+
+#: package/contents/ui/config.qml:204
+msgid "jwstapi.com key:"
+msgstr ""
+
+#: package/contents/ui/config.qml:206
+msgid "Required for that source"
+msgstr ""
+
+#: package/contents/ui/config.qml:210
+msgid "NASA archive depth:"
+msgstr ""
+
+#: package/contents/ui/config.qml:217
+msgid "%1 page (up to %2 items)"
+msgid_plural "%1 pages (up to %2 items)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: package/contents/ui/config.qml:223
+msgid ""
+"How many 100-item pages to fetch from each NASA Science source (Webb, Roman, "
+"Hubble). Higher values give a larger rotation pool with more variety."
+msgstr ""
+
+#: package/contents/ui/config.qml:232
+msgid "Enable at least one image source to fetch new wallpapers."
+msgstr ""
+
+#: package/contents/ui/config.qml:239
+msgid "When to change wallpaper"
+msgstr ""
+
+#: package/contents/ui/config.qml:244
+msgid "Mode:"
+msgstr ""
+
+#: package/contents/ui/config.qml:248
+msgid "Rotate on a schedule"
+msgstr ""
+
+#: package/contents/ui/config.qml:249
+msgid "Only when a new image is published"
+msgstr ""
+
+#: package/contents/ui/config.qml:250
+msgid "Manually, from the desktop menu"
+msgstr ""
+
+#: package/contents/ui/config.qml:257
+msgid "Change every:"
+msgstr ""
+
+#: package/contents/ui/config.qml:266
+msgctxt "@item:inlistbox Very short interval, for trying the wallpaper out"
+msgid "5 seconds (for testing)"
+msgstr ""
+
+#: package/contents/ui/config.qml:267
+msgid "30 seconds"
+msgstr ""
+
+#: package/contents/ui/config.qml:268
+msgid "1 minute"
+msgstr ""
+
+#: package/contents/ui/config.qml:269
+msgid "5 minutes"
+msgstr ""
+
+#: package/contents/ui/config.qml:270
+msgid "15 minutes"
+msgstr ""
+
+#: package/contents/ui/config.qml:271 package/contents/ui/config.qml:304
+msgid "30 minutes"
+msgstr ""
+
+#: package/contents/ui/config.qml:272 package/contents/ui/config.qml:305
+msgid "1 hour"
+msgstr ""
+
+#: package/contents/ui/config.qml:273 package/contents/ui/config.qml:306
+msgid "3 hours"
+msgstr ""
+
+#: package/contents/ui/config.qml:274 package/contents/ui/config.qml:307
+msgid "6 hours"
+msgstr ""
+
+#: package/contents/ui/config.qml:275
+msgid "12 hours"
+msgstr ""
+
+#: package/contents/ui/config.qml:276 package/contents/ui/config.qml:308
+msgid "1 day"
+msgstr ""
+
+#: package/contents/ui/config.qml:277
+msgid "1 week"
+msgstr ""
+
+#: package/contents/ui/config.qml:285
+msgid ""
+"Rotating moves through the images already fetched, so a short interval costs "
+"one download per change and does not re-query the sources. They are polled "
+"separately, on the interval below. You can also advance by hand at any time: "
+"right click the desktop and pick “Next Wallpaper Image”."
+msgstr ""
+
+#: package/contents/ui/config.qml:291
+msgid "New releases:"
+msgstr ""
+
+#: package/contents/ui/config.qml:292
+msgid "Switch as soon as a source publishes a new image"
+msgstr ""
+
+#: package/contents/ui/config.qml:299
+msgid "Check for new images every:"
+msgstr ""
+
+#: package/contents/ui/config.qml:316
+msgid "Pick:"
+msgstr ""
+
+#: package/contents/ui/config.qml:320
+msgid "Most recent image not shown yet"
+msgstr ""
+
+#: package/contents/ui/config.qml:321
+msgid "A random image"
+msgstr ""
+
+#: package/contents/ui/config.qml:322
+msgid "Always the most recent image"
+msgstr ""
+
+#: package/contents/ui/config.qml:332
+msgid "Downloads"
+msgstr ""
+
+#: package/contents/ui/config.qml:336
+msgid "Largest variant to download:"
+msgstr ""
+
+#: package/contents/ui/config.qml:350
+msgid ""
+"A ceiling, not a target: no variant larger than this is ever fetched. What "
+"normally decides the size is the screen — see below."
+msgstr ""
+
+#: package/contents/ui/config.qml:355
+msgid "Quality:"
+msgstr ""
+
+#: package/contents/ui/config.qml:360
+msgid "Only use images at least as large as the screen"
+msgstr ""
+
+#: package/contents/ui/config.qml:365
+msgid ""
+"Keeps pictures from being enlarged. With “Scaled and cropped” or “Scaled” a "
+"picture must be both as wide and as tall as your screen in physical pixels; "
+"with the other positionings, reaching either edge is enough. Sizes the "
+"sources state are checked before downloading, and every downloaded file is "
+"measured as well. Turning this off lets small images through, upscaled."
+msgstr ""
+
+#: package/contents/ui/config.qml:374
+msgid "Download no more than the screen can show"
+msgstr ""
+
+#: package/contents/ui/config.qml:379
+msgid ""
+"Off by default: the largest variant within the budget is downloaded, which "
+"is also the file “Save a Copy to Pictures” hands you. Turning this on asks "
+"each source for the smallest size that still covers your screen — on a 1920-"
+"wide screen a typical release is then 5 MB instead of 22 MB and takes a "
+"third of the CPU to decode. The wallpaper itself looks the same either way, "
+"since it is drawn at screen resolution regardless."
+msgstr ""
+
+#: package/contents/ui/config.qml:384
+msgid "Subjects:"
+msgstr ""
+
+#: package/contents/ui/config.qml:389
+msgid "Only real photographs"
+msgstr ""
+
+#: package/contents/ui/config.qml:394
+msgid ""
+"Leaves out artist concepts, illustrations, infographics, graphics, diagrams, "
+"spectra, compass and annotated versions, side-by-side comparisons and the "
+"odd press photo of the observatory itself, keeping the actual telescope "
+"imagery. science.nasa.gov classifies each picture itself; for ESA the "
+"Graphics category feed plus titles and captions are checked — “(artist’s "
+"concept)”, “An illustration of…”, “transmission spectrum”."
+msgstr ""
+
+#: package/contents/ui/config.qml:399
+msgid "Metered networks:"
+msgstr ""
+
+#: package/contents/ui/config.qml:404
+msgid "Pause automatic downloads on metered connections"
+msgstr ""
+
+#: package/contents/ui/config.qml:410
+msgid ""
+"Checks NetworkManager before automatic polls and rotations, skipping "
+"downloads on mobile hotspots or metered links. Manual switches from the "
+"desktop menu still work."
+msgstr ""
+
+#: package/contents/ui/config.qml:416
+msgid "Keep on disk:"
+msgstr ""
+
+#: package/contents/ui/config.qml:420
+msgid "%1 image"
+msgid_plural "%1 images"
+msgstr[0] ""
+msgstr[1] ""
+
+#: package/contents/ui/config.qml:428
+msgid "Appearance"
+msgstr ""
+
+#: package/contents/ui/config.qml:433
+msgctxt "@label:listbox"
+msgid "Positioning:"
+msgstr ""
+
+#: package/contents/ui/config.qml:437
+msgctxt "@item:inlistbox"
+msgid "Scaled and cropped"
+msgstr ""
+
+#: package/contents/ui/config.qml:438
+msgctxt "@item:inlistbox"
+msgid "Scaled"
+msgstr ""
+
+#: package/contents/ui/config.qml:439
+msgctxt "@item:inlistbox"
+msgid "Scaled, keep proportions"
+msgstr ""
+
+#: package/contents/ui/config.qml:440
+msgctxt "@item:inlistbox"
+msgid "Centered"
+msgstr ""
+
+#: package/contents/ui/config.qml:441
+msgctxt "@item:inlistbox"
+msgid "Tiled"
+msgstr ""
+
+#: package/contents/ui/config.qml:449
+msgid "Background:"
+msgstr ""
+
+#: package/contents/ui/config.qml:450
+msgid "Fill empty areas with a blurred copy"
+msgstr ""
+
+#: package/contents/ui/config.qml:456
+msgctxt "@label:chooser"
+msgid "Background color:"
+msgstr ""
+
+#: package/contents/ui/config.qml:457
+msgctxt "@title:window"
+msgid "Select Background Color"
+msgstr ""
+
+#: package/contents/ui/config.qml:462
+msgid "Caption:"
+msgstr ""
+
+#: package/contents/ui/config.qml:463
+msgid "Show the image title and credit on the desktop"
+msgstr ""
+
+#: package/contents/ui/config.qml:468
+msgid "Include a short description of the subject"
+msgstr ""
+
+#: package/contents/ui/config.qml:474
+msgid "Include the telescope instrument (e.g. NIRCam, MIRI, WFC3)"
+msgstr ""
+
+#: package/contents/ui/config.qml:480
+msgid "Caption position:"
+msgstr ""
+
+#: package/contents/ui/config.qml:485
+msgid "Bottom left"
+msgstr ""
+
+#: package/contents/ui/config.qml:486
+msgid "Bottom right"
+msgstr ""
+
+#: package/contents/ui/config.qml:487
+msgid "Top left"
+msgstr ""
+
+#: package/contents/ui/config.qml:488
+msgid "Top right"
+msgstr ""
+
+#: package/contents/ui/config.qml:498
+msgid "Status & cache"
+msgstr ""
+
+#: package/contents/ui/config.qml:502
+msgid "Last updated:"
+msgstr ""
+
+#: package/contents/ui/config.qml:512
+msgid "Check Now"
+msgstr ""
+
+#: package/contents/ui/config.qml:519
+msgid "Refresh requested…"
+msgstr ""
+
+#: package/contents/ui/config.qml:526
+msgid "Seen history:"
+msgstr ""
+
+#: package/contents/ui/config.qml:534
+msgid "%1 image shown"
+msgid_plural "%1 images shown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: package/contents/ui/config.qml:538
+msgid "Reset History"
+msgstr ""
+
+#: package/contents/ui/config.qml:546
+msgid "History cleared"
+msgstr ""
+
+#: package/contents/ui/config.qml:553
+msgid "Downloaded images:"
+msgstr ""
+
+#: package/contents/ui/config.qml:564
+msgid "Local disk cache unavailable (streaming directly)"
+msgstr ""
+
+#: package/contents/ui/config.qml:567
+msgid "Empty (~/.cache/webbscreen)"
+msgstr ""
+
+#: package/contents/ui/config.qml:571
+msgid "%1 image (%2) in ~/.cache/webbscreen"
+msgid_plural "%1 images (%2) in ~/.cache/webbscreen"
+msgstr[0] ""
+msgstr[1] ""
+
+#: package/contents/ui/config.qml:576
+msgid "Stored in ~/.cache/webbscreen"
+msgstr ""
+
+#: package/contents/ui/config.qml:581
+msgid "Empty Cache"
+msgstr ""
+
+#: package/contents/ui/config.qml:589
+msgid "Cache emptied"
+msgstr ""
+
+#: package/contents/ui/config.qml:591
+msgid "Could not empty the cache"
+msgstr ""
+
+#: package/contents/ui/main.qml:470
+msgid "No images found"
+msgstr ""
+
+#: package/contents/ui/main.qml:565
+msgid "No usable image variant found"
+msgstr ""
+
+#: package/contents/ui/main.qml:723
+msgid "Already saved in Pictures"
+msgstr ""
+
+#: package/contents/ui/main.qml:724
+msgid "Saved copy to Pictures"
+msgstr ""
+
+#: package/contents/ui/main.qml:729
+msgid "Could not save copy"
+msgstr ""
+
+#: package/contents/ui/main.qml:744
+msgid "Previous Wallpaper Image"
+msgstr ""
+
+#: package/contents/ui/main.qml:750
+msgid "Next Wallpaper Image"
+msgstr ""
+
+#: package/contents/ui/main.qml:757
+msgctxt "@action:inmenu Placeholder is the title of the image"
+msgid "About “%1”"
+msgstr ""
+
+#: package/contents/ui/main.qml:758
+msgctxt "@action:inmenu"
+msgid "About This Image"
+msgstr ""
+
+#: package/contents/ui/main.qml:764
+msgid "Open Wallpaper Image"
+msgstr ""
+
+#: package/contents/ui/main.qml:770
+msgid "Save a Copy to Pictures"
+msgstr ""
+
+#: package/contents/ui/main.qml:976
+msgid "Timed out while fetching an image"
+msgstr ""
