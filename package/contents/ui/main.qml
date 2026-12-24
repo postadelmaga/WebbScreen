@@ -79,6 +79,18 @@ WallpaperItem {
     property var queue: []
     property int attempt: 0
     property double poolFetchedAt: 0
+    /// Entries that could not be used, by id, with the time (ms) until which
+    /// they are passed over: Infinity for a picture that can never do under the
+    /// current settings, a few minutes when the network may be to blame. Kept
+    /// apart from SeenIds, so a dropped connection never counts as "shown".
+    property var rejected: ({})
+    readonly property int retryAfterMs: 10 * 60 * 1000
+    /// Releases the switch in progress is meant to show, and the date to record
+    /// as the newest known one once it has settled (0 when there is none).
+    property var freshEntries: []
+    property double pendingNewest: 0
+    /// Sources that failed during the last query while others answered.
+    property string sourceErrors: ""
 
     /// How long a fetched pool may be reused before the sources are queried
     /// again. Short rotation intervals advance within this window, so testing
@@ -229,6 +241,10 @@ WallpaperItem {
         root.busy = false;
         root.pool = [];
         root.poolFetchedAt = 0;
+        root.rejected = {};
+        root.freshEntries = [];
+        root.pendingNewest = 0;
+        root.sourceErrors = "";
         root.rescheduleTimer();
     }
 
@@ -279,8 +295,42 @@ WallpaperItem {
     function markSeen(id) {
         const seen = (root.configuration.SeenIds || []).filter(entryId => entryId !== id);
         seen.push(id);
-        const cap = Math.max(300, root.pool.length + 100);
-        root.configuration.SeenIds = seen.slice(Math.max(0, seen.length - cap));
+        // Fixed, and above what every source at full depth can offer: a cap
+        // derived from the pool would cut the list short whenever the pool is
+        // not loaded yet, as after every Plasma restart.
+        root.configuration.SeenIds = seen.slice(Math.max(0, seen.length - 2000));
+    }
+
+    /// Passes over an entry: for good when `permanent`, otherwise for a while.
+    function reject(entry, permanent) {
+        root.rejected[entry.id] = permanent ? Infinity : Date.now() + root.retryAfterMs;
+        if (permanent) {
+            root.markSeen(entry.id);
+        }
+    }
+
+    function isRejected(entry) {
+        return root.rejected[entry.id] > Date.now();
+    }
+
+    /**
+     * Records the newest release date once a switch has settled. A new release
+     * that failed for a passing reason stays "new", so the next poll offers it
+     * again instead of losing it.
+     */
+    function settleNewest() {
+        if (root.pendingNewest <= 0) {
+            return;
+        }
+        let newest = root.pendingNewest;
+        root.freshEntries.forEach(entry => {
+            if (root.isRejected(entry) && root.rejected[entry.id] !== Infinity) {
+                newest = Math.min(newest, entry.date - 1);
+            }
+        });
+        root.configuration.LastKnownNewestTime = new Date(newest).toISOString();
+        root.freshEntries = [];
+        root.pendingNewest = 0;
     }
 
     /* ------------------------------------------------------------ scheduling */
@@ -337,14 +387,17 @@ WallpaperItem {
             return;
         }
         const op = ++root.operationId;
-        root.showHistoryAt(root.configuration.HistoryIndex - 1, -1, op);
+        root.showHistoryAt(root.configuration.HistoryIndex - 1, -1, op, true);
     }
 
     /**
      * Shows the history entry at `index`, refetching it when the cache no longer
-     * holds it. `direction` says which way to keep looking if that fails.
+     * holds it. `direction` says which way to keep looking if that fails; past
+     * the newest entry a new image is picked, so that a stretch of history that
+     * can no longer be fetched does not block the way forward. Unless `manual`,
+     * nothing is downloaded on a metered connection.
      */
-    function showHistoryAt(index, direction, op) {
+    function showHistoryAt(index, direction, op, manual) {
         if (op !== root.operationId) {
             return;
         }
@@ -362,7 +415,9 @@ WallpaperItem {
         function tryNextHistory() {
             const next = index + direction;
             if (next >= 0 && next < list.length) {
-                root.showHistoryAt(next, direction, op);
+                root.showHistoryAt(next, direction, op, manual);
+            } else if (direction > 0) {
+                root.showNew(manual);
             } else {
                 // Nothing left in this direction. Clearing `busy` is not
                 // enough: make sure rotation stays armed.
@@ -384,18 +439,20 @@ WallpaperItem {
                 return;
             }
             // Pruned from the cache: fetch that exact variant again.
-            shell.run(Commands.downloadCommand(shell.quote, Sources.UA, root.cacheDir,
-                                               item.url, item.path, root.maxBytes(),
-                                               null, root.minBytes()),
-                      function (download) {
-                if (op !== root.operationId) {
-                    return;
-                }
-                if (download.code === 0) {
-                    root.applyEntry(item, item.path, index);
-                    return;
-                }
-                tryNextHistory();
+            root.runIfUnmetered(manual, op, function () {
+                shell.run(Commands.downloadCommand(shell.quote, Sources.UA, root.cacheDir,
+                                                   item.url, item.path, root.maxBytes(),
+                                                   null, root.minBytes()),
+                          function (download) {
+                    if (op !== root.operationId) {
+                        return;
+                    }
+                    if (download.code === 0) {
+                        root.applyEntry(item, item.path, index);
+                        return;
+                    }
+                    tryNextHistory();
+                });
             });
         });
     }
@@ -414,23 +471,29 @@ WallpaperItem {
         const index = root.configuration.HistoryIndex;
         if (index >= 0 && index < history.length - 1) {
             const op = ++root.operationId;
-            root.showHistoryAt(index + 1, 1, op);
+            root.showHistoryAt(index + 1, 1, op, !!manual);
             return;
         }
+        root.showNew(!!manual);
+    }
+
+    /// Picks an image from the pool, whatever the history still holds ahead.
+    function showNew(manual) {
+        root.busy = false;
         if (root.configuration.CurrentId.length > 0) {
             root.markSeen(root.configuration.CurrentId);
         }
         if (!root.poolIsFresh()) {
-            root.update(true, !!manual);
+            root.update(true, manual);
             return;
         }
         const op = ++root.operationId;
         root.busy = true;
-        root.runIfUnmetered(!!manual, op, function () {
+        root.runIfUnmetered(manual, op, function () {
             if (op !== root.operationId) {
                 return;
             }
-            root.queue = root.orderPool(root.pool);
+            root.queue = root.orderPool(root.pool, manual);
             root.attempt = 0;
             root.tryNextCandidate(op);
         });
@@ -439,19 +502,21 @@ WallpaperItem {
     /**
      * Queries the enabled sources and, when a change is due, switches the
      * wallpaper. `force` bypasses the update policy; `userInitiated` (defaults
-     * to `force`) also bypasses the metered-connection guard.
+     * to `force`) also bypasses the metered-connection guard. Without `force`,
+     * a user-initiated update is an explicit check: it runs in every mode and
+     * switches if there is something new.
      */
     function update(force, userInitiated) {
         if (root.busy) {
             return;
         }
-        if (!force && root.configuration.UpdateMode === 2) {
+        const manual = userInitiated !== undefined ? !!userInitiated : !!force;
+        if (!force && !manual && root.configuration.UpdateMode === 2) {
             return;
         }
-        const bypassMetered = userInitiated !== undefined ? !!userInitiated : !!force;
         const op = ++root.operationId;
         root.busy = true;
-        root.runIfUnmetered(bypassMetered, op, function () {
+        root.runIfUnmetered(manual, op, function () {
             if (op !== root.operationId) {
                 return;
             }
@@ -459,12 +524,13 @@ WallpaperItem {
                 if (op !== root.operationId) {
                     return;
                 }
-                root.onEntriesFetched(entries, errors, force, op);
+                root.onEntriesFetched(entries, errors, force, manual, op);
             });
         });
     }
 
-    function onEntriesFetched(entries, errors, force, op) {
+    function onEntriesFetched(entries, errors, force, manual, op) {
+        root.configuration.LastCheckTime = new Date().toISOString();
         if (entries.length === 0) {
             root.busy = false;
             root.setStatus(errors.length > 0 ? errors.join(" · ") : i18nd(root.domain, "No images found"));
@@ -472,7 +538,11 @@ WallpaperItem {
             root.ensureRotation();
             return;
         }
-        root.setStatus("");
+        root.sourceErrors = errors.join(" · ");
+        root.setStatus(root.sourceErrors);
+        if (errors.length > 0) {
+            console.warn("WebbScreen:", root.sourceErrors);
+        }
         root.pool = entries;
         root.poolFetchedAt = Date.now();
 
@@ -482,21 +552,26 @@ WallpaperItem {
         // happened to be first — possibly a picture already shown.
         const known = Date.parse(root.configuration.LastKnownNewestTime);
         const newest = entries[0].date; // entries come newest first
-        const fresh = isNaN(known) ? [] : entries.filter(entry => entry.date > known);
-        if (newest > 0 && (isNaN(known) || newest > known)) {
-            root.configuration.LastKnownNewestTime = new Date(newest).toISOString();
-        }
+        const seen = root.configuration.SeenIds || [];
+        const fresh = isNaN(known) ? [] : entries.filter(entry =>
+            entry.date > known && seen.indexOf(entry.id) === -1);
+        root.freshEntries = [];
+        root.pendingNewest = newest > 0 && (isNaN(known) || newest > known) ? newest : 0;
 
         // Waiting for new releases is the whole point of mode 1, so there it
         // does not depend on the checkbox.
         const switchToNew = fresh.length > 0
-            && (root.configuration.SwitchOnNewImage || root.configuration.UpdateMode === 1);
-        const due = force
+            && (manual || root.configuration.SwitchOnNewImage || root.configuration.UpdateMode === 1);
+        const dueAnyway = force
             || root.configuration.CurrentImagePath.length === 0
-            || switchToNew
             || (root.configuration.UpdateMode === 0 && root.intervalElapsed());
+        if (switchToNew) {
+            root.freshEntries = fresh; // recorded by settleNewest() afterwards
+        } else {
+            root.settleNewest();
+        }
 
-        if (!due) {
+        if (!dueAnyway && !switchToNew) {
             root.busy = false;
             root.ensureRotation();
             return;
@@ -505,27 +580,45 @@ WallpaperItem {
         if (switchToNew) {
             const freshOther = fresh.filter(entry => entry.id !== root.configuration.CurrentId);
             const primary = freshOther.length > 0 ? freshOther : fresh;
-            if (force) {
+            if (dueAnyway) {
+                // A change is due with or without the new release, so have
+                // something to fall back on if that cannot be fetched.
                 const inPrimary = {};
                 primary.forEach(entry => { inPrimary[entry.id] = true; });
-                root.queue = primary.concat(root.orderPool(entries).filter(entry => !inPrimary[entry.id]));
+                root.queue = primary.concat(root.orderPool(entries, manual).filter(entry => !inPrimary[entry.id]));
             } else {
                 root.queue = primary;
             }
         } else {
-            root.queue = root.orderPool(entries);
+            root.queue = root.orderPool(entries, force && manual);
         }
         root.attempt = 0;
         root.tryNextCandidate(op);
     }
 
-    function orderPool(entries) {
-        if (root.configuration.Selection === 2) {
-            return entries; // already newest first
+    /**
+     * The pool in the order it should be tried. `stepping` is set when the user
+     * asked for the next image: "always the most recent" then moves on to the
+     * next unseen one, since offering the same picture again would do nothing.
+     */
+    function orderPool(entries, stepping) {
+        let usable = entries.filter(entry => !root.isRejected(entry));
+        if (usable.length === 0) {
+            usable = entries.slice();
+        }
+        if (root.configuration.Selection === 2 && !stepping) {
+            return usable; // already newest first
         }
         const seen = root.configuration.SeenIds || [];
-        let unseen = entries.filter(entry => seen.indexOf(entry.id) === -1);
-        if (unseen.length === 0) {
+        let unseen = usable.filter(entry => seen.indexOf(entry.id) === -1);
+        // Tried once the unseen ones have all failed, longest ago first: a
+        // picture that keeps failing must not hold up the rotation.
+        let fallback = usable.filter(entry => seen.indexOf(entry.id) !== -1
+                                              && entry.id !== root.configuration.CurrentId)
+                             .sort((a, b) => seen.indexOf(a.id) - seen.indexOf(b.id));
+        // With unseen images merely set aside for now the cycle is not over.
+        if (!entries.some(entry => seen.indexOf(entry.id) === -1)) {
+            fallback = [];
             // Every image in the pool has been shown. Start a new cycle rather
             // than handing back the whole pool newest-first: that list is the
             // same on every tick, so the first downloadable entry in it would
@@ -536,9 +629,9 @@ WallpaperItem {
             // image.
             const current = root.configuration.CurrentId;
             root.configuration.SeenIds = current.length > 0 ? [current] : [];
-            unseen = entries.filter(entry => entry.id !== current);
+            unseen = usable.filter(entry => entry.id !== current);
             if (unseen.length === 0) {
-                unseen = entries.slice();
+                unseen = usable.slice();
             }
         }
         if (root.configuration.Selection === 1) {
@@ -549,7 +642,7 @@ WallpaperItem {
                 unseen[j] = tmp;
             }
         }
-        return unseen;
+        return unseen.concat(fallback);
     }
 
     /* ------------------------------------------------------------ downloading */
@@ -562,6 +655,7 @@ WallpaperItem {
         // turn out to be unusable.
         if (root.attempt >= Math.min(8, root.queue.length)) {
             root.busy = false;
+            root.settleNewest();
             root.setStatus(i18nd(root.domain, "No usable image variant found"));
             console.warn("WebbScreen:", root.statusMessage);
             root.ensureRotation();
@@ -580,7 +674,7 @@ WallpaperItem {
         }
         const remaining = candidates || entry.candidates;
         if (remaining.length === 0) {
-            root.markSeen(entry.id);
+            root.reject(entry, true);
             root.tryNextCandidate(op);
             return;
         }
@@ -593,7 +687,7 @@ WallpaperItem {
                     return;
                 }
                 if (!url) {
-                    root.markSeen(entry.id);
+                    root.reject(entry, false);
                     root.tryNextCandidate(op);
                     return;
                 }
@@ -610,7 +704,8 @@ WallpaperItem {
                 return;
             }
             if (result.code !== 0 || result.stdout.trim().length === 0) {
-                root.markSeen(entry.id);
+                // 1: the server answered and no variant will do.
+                root.reject(entry, result.code === 1);
                 root.tryNextCandidate(op);
                 return;
             }
@@ -654,7 +749,7 @@ WallpaperItem {
                 // whose size was not stated — an original, which the other
                 // variants are cut from: none of them would be sharper, only
                 // enlarged by the source instead.
-                root.markSeen(entry.id);
+                root.reject(entry, true);
                 root.tryNextCandidate(op);
                 return;
             }
@@ -666,7 +761,7 @@ WallpaperItem {
             }
             if (result.code !== 0) {
                 console.warn("WebbScreen: download failed for", url, result.stderr);
-                root.markSeen(entry.id);
+                root.reject(entry, false);
                 root.tryNextCandidate(op);
                 return;
             }
@@ -678,6 +773,7 @@ WallpaperItem {
     /// Installs a brand new image and appends it to the history.
     function applyImage(entry, pathOrUrl, sourceUrl) {
         root.markSeen(entry.id);
+        root.settleNewest();
         const index = root.recordHistory(entry, pathOrUrl, sourceUrl || pathOrUrl);
         root.applyEntry(entry, pathOrUrl, index);
     }
@@ -696,7 +792,7 @@ WallpaperItem {
         root.configuration.HistoryIndex = historyIndex;
         root.configuration.LastUpdateTime = new Date().toISOString();
         root.pinCurrentInCache(pathOrUrl);
-        root.setStatus("");
+        root.setStatus(root.sourceErrors);
         root.busy = false;
         root.restartRotation();
     }
@@ -987,6 +1083,15 @@ WallpaperItem {
         onTriggered: root.advance(false)
     }
 
+    /// Pruning drops pins that look abandoned; this keeps the one of an image
+    /// that stays on screen for weeks (manual mode, rare releases) current.
+    Timer {
+        interval: 24 * 60 * 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: root.pinCurrentInCache(root.configuration.CurrentImagePath)
+    }
+
     /**
      * Plasma restarts more often than the sources publish — a session login, a
      * crash, an install. Querying every API five seconds into each of those is
@@ -1036,7 +1141,7 @@ WallpaperItem {
         function onRefreshRequestedChanged() {
             if (root.configuration.RefreshRequested > 0) {
                 root.resetPool();
-                root.update(true);
+                root.update(false, true);
             }
         }
     }

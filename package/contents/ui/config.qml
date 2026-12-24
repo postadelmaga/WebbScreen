@@ -28,17 +28,26 @@ Kirigami.FormLayout {
         root.activeConfiguration && root.activeConfiguration.LastStatusMessage
             ? String(root.activeConfiguration.LastStatusMessage)
             : ""
-    readonly property string lastUpdateLabel: {
-        const raw = root.activeConfiguration && root.activeConfiguration.LastUpdateTime
-            ? String(root.activeConfiguration.LastUpdateTime)
-            : "";
+    readonly property string lastUpdateLabel: root.timeLabel(
+        root.activeConfiguration ? root.activeConfiguration.LastUpdateTime : "")
+    readonly property string lastCheckLabel: root.timeLabel(root.lastCheckTime)
+
+    // Either one means the check asked for has been answered.
+    readonly property string lastCheckTime:
+        root.activeConfiguration ? String(root.activeConfiguration.LastCheckTime || "") : ""
+    onLastCheckTimeChanged: root.checkRequested = false
+    onLastStatusMessageChanged: root.checkRequested = false
+    property bool checkRequested: false
+
+    function timeLabel(value) {
+        const raw = String(value || "");
         if (raw.length === 0) {
             return i18nd(root.domain, "Never");
         }
         const parsed = new Date(raw);
         return isNaN(parsed.getTime())
             ? raw
-            : Qt.formatDateTime(parsed, Qt.DefaultLocaleShortDate);
+            : parsed.toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
     readonly property int seenCount: {
         const list = root.activeConfiguration ? root.activeConfiguration.SeenIds : null;
@@ -503,9 +512,16 @@ Kirigami.FormLayout {
         spacing: Kirigami.Units.smallSpacing
 
         QQC2.Label {
-            id: lastUpdatedLabel
-            property string statusOverride: ""
-            text: statusOverride.length > 0 ? statusOverride : root.lastUpdateLabel
+            text: root.lastUpdateLabel
+        }
+    }
+
+    RowLayout {
+        Kirigami.FormData.label: i18nd(root.domain, "Last checked:")
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.Label {
+            text: root.checkRequested ? i18nd(root.domain, "Refresh requested…") : root.lastCheckLabel
         }
 
         QQC2.Button {
@@ -515,8 +531,8 @@ Kirigami.FormLayout {
             onClicked: {
                 if (root.activeConfiguration) {
                     const prev = parseInt(root.activeConfiguration.RefreshRequested, 10) || 0;
+                    root.checkRequested = true;
                     root.activeConfiguration.RefreshRequested = prev + 1;
-                    lastUpdatedLabel.statusOverride = i18nd(root.domain, "Refresh requested…");
                 }
             }
         }
@@ -584,9 +600,8 @@ Kirigami.FormLayout {
             onClicked: {
                 shell.run(Commands.clearCacheCommand(), function (result) {
                     if (result.code === 0) {
-                        root.cacheFileCount = 0;
-                        root.cacheTotalBytes = 0;
-                        cacheLabel.statusOverride = i18nd(root.domain, "Cache emptied");
+                        root.refreshCacheStats();
+                        cacheLabel.statusOverride = i18nd(root.domain, "Cache emptied (images on screen are kept)");
                     } else {
                         cacheLabel.statusOverride = i18nd(root.domain, "Could not empty the cache");
                     }

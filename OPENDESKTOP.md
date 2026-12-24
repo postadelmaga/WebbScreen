@@ -4,7 +4,7 @@ Material for updating the product listing on [openDesktop](https://www.opendeskt
 
 - **Product URL**: https://www.opendesktop.org/p/2370853/
 - **Category**: `Plasma 6` → `Plasma 6 Wallpaper Plugins` (`store.kde.org/browse?cat=715`)
-- **Archive to upload**: `webbscreen-1.3.0.tar.gz` (generated via `tar -czf webbscreen-1.3.0.tar.gz -C package .`, same archive attached to the GitHub release). Upload as a **File** (not an external link) and archive/deactivate the previous version so Plasma proposes the upgrade.
+- **Archive to upload**: `webbscreen-1.3.1.tar.gz` (generated via `tar -czf webbscreen-1.3.1.tar.gz -C package .`, same archive attached to the GitHub release). Upload as a **File** (not an external link) and archive/deactivate the previous version so Plasma proposes the upgrade.
 
 ## Title
 
@@ -21,7 +21,7 @@ Always-fresh James Webb, Nancy Grace Roman and Hubble Space Telescope imagery on
 ## Version
 
 ```text
-1.3.0
+1.3.1
 ```
 
 ## License
@@ -81,7 +81,7 @@ REQUIREMENTS
 KDE Plasma 6, kpackagetool6 (kf6-package); curl and file (optional, for local disk caching and size verification).
 
 INSTALL FROM THIS ARCHIVE
-  kpackagetool6 --type Plasma/Wallpaper --install webbscreen-1.3.0.tar.gz
+  kpackagetool6 --type Plasma/Wallpaper --install webbscreen-1.3.1.tar.gz
   systemctl --user restart plasma-plasmashell.service
 Upgrading from 1.0.x / 1.1.x / 1.2.x: use --upgrade instead of --install.
 Then right-click the desktop → Configure Desktop and Wallpaper → wallpaper type "Webb Screen".
@@ -95,6 +95,7 @@ Licensed GPL-3.0-or-later. The images belong to their respective missions — NA
 ## Changelog
 
 ```text
+1.3.1 — fixes Next and the rotation getting stuck when history could no longer be fetched, images skipped after a dropped connection, new releases lost after one failed download, "Always the most recent" ignoring Next, and repeats with a deep archive; tighter Hubble filtering of diagrams; Check Now only switches for something new; Empty Cache keeps the images on screen; a failing source is reported in settings.
 1.3.0 — adds Hubble Space Telescope imagery (science.nasa.gov), multi-page NASA archive depth, ESA Graphics category and tighter non-sky filtering, telescope instrument on the caption card, readable filenames & desktop notifications when saving copies, metered-connection pause, multi-monitor cache protection, status/cache controls in settings, Italian translation and automated tests/CI.
 1.2.0 — adds Nancy Grace Roman Space Telescope imagery (science.nasa.gov); fixes NASA dynamicimage >5000 px thumbnail fallback, rotation timer starvation during polls, async race conditions, HTML error cache validation and ComboBox Defaults sync; removes hard plasma5support import with pure-QML HEAD fallback; keeps the caption card clear of Plasma panels; surfaces the last error in settings.
 1.1.0 — picks up new Webb releases again (the main source had stalled); every picture sized for your screen and fill mode, never enlarged; Flickr and the NASA Image Library dropped; see the GitHub release notes.

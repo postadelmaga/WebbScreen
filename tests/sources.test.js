@@ -260,3 +260,12 @@ test("fetchAll preserves instrument metadata, deduplicates joint releases, and k
     assert.equal(entries[0].instrument, "NIRCam");
     assert.equal("mediaText" in entries[0], false);
 });
+
+test("isPhotograph drops Hubble graphics that name no instrument", () => {
+    const s = loadSources();
+    const hubble = (title, instrument) => s.isPhotograph({ source: "nasahubble", title, instrument });
+    assert.equal(hubble("NGC 1546", "WFC3/UVIS"), true);
+    assert.equal(hubble("Energy Ladder", ""), false);
+    assert.equal(hubble("Neptune Cloud Cover and Solar Cycle Over Three Decades", "WFPC2 and WFC3"), false);
+    assert.equal(s.isPhotograph({ source: "esa", title: "N159 (wide view)", instrument: "" }), true);
+});

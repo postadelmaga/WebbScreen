@@ -10,7 +10,9 @@
 
 /**
  * Walks `candidates` in preference order — biggest first — and prints
- * "<bytes> <url>" for the first usable one, exiting 1 when there is none.
+ * "<bytes> <url>" for the first usable one. With none, exits 1 when the server
+ * answered for every variant, or 5 when a failure may pass (no connection, a
+ * timeout, 429 or a 5xx) and the picture is worth another try later.
  * A variant is usable when it answers 200 and either fits the budget or
  * declines to say how big it is.
  *
@@ -24,7 +26,7 @@
  * exits 3 and main.qml retries with the smaller candidates.
  */
 function probeCommand(quote, userAgent, candidates, maxBytes, minBytes) {
-    let command = "for u in";
+    let command = "t=0; for u in";
     candidates.forEach(function (url) { command += " " + quote(url); });
     command += "; do "
         + "h=$(curl -sIL --max-time 20 -A " + quote(userAgent) + " \"$u\" 2>/dev/null); "
@@ -35,7 +37,8 @@ function probeCommand(quote, userAgent, candidates, maxBytes, minBytes) {
         + "if [ \"$l\" -le " + maxBytes + " ] && [ \"$l\" -ge " + minBytes + " ]; "
         + "then printf '%s %s\\n' \"$l\" \"$u\"; exit 0; fi; "
         + "fi; "
-        + "done; exit 1";
+        + "case \"$c\" in 0|408|429|5??) t=1;; esac; "
+        + "done; [ \"$t\" -eq 1 ] && exit 5; exit 1";
     return command;
 }
 
@@ -179,7 +182,7 @@ function pruneCommand(quote, cacheDir, keep, keepFileName, screenKey) {
     return "cd " + quote(cacheDir) + " 2>/dev/null || exit 0; "
         + pinStep
         + "find . -maxdepth 1 -name '*.part' -mmin +60 -delete 2>/dev/null; "
-        + "find . -maxdepth 1 -name '.active-*' -mtime +7 -delete 2>/dev/null; "
+        + "find . -maxdepth 1 -name '.active-*' -mtime +30 -delete 2>/dev/null; "
         + "pinned=$(printf '%s\\n' " + quote(keepFileName || "") + "; cat .active-* 2>/dev/null); "
         + "ls -1t 2>/dev/null | grep -v '\\.part$' | tail -n +" + (keep + 1) + " | "
         + "while IFS= read -r f; do "
@@ -248,8 +251,15 @@ function meteredCheckCommand() {
         + "fi; exit 1";
 }
 
+/// Empties the cache except for the images on screen right now (`.active-*`):
+/// Plasma loads those again at the next login, possibly before the network is up.
 function clearCacheCommand() {
-    return "rm -rf -- \"${XDG_CACHE_HOME:-$HOME/.cache}/webbscreen\"";
+    return "cd \"${XDG_CACHE_HOME:-$HOME/.cache}/webbscreen\" 2>/dev/null || exit 0; "
+        + "pinned=$(cat .active-* 2>/dev/null); "
+        + "for f in *; do "
+        + "[ -f \"$f\" ] || continue; "
+        + "printf '%s\\n' \"$pinned\" | grep -Fxq -- \"$f\" || rm -f -- \"$f\" || exit 1; "
+        + "done";
 }
 
 /// The cache file name for an entry, minus the extension: every variant of

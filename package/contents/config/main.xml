@@ -164,6 +164,10 @@
       <label>ISO timestamp of the last successful wallpaper change</label>
       <default></default>
     </entry>
+    <entry name="LastCheckTime" type="String">
+      <label>ISO timestamp of the last time the sources were queried</label>
+      <default></default>
+    </entry>
     <entry name="LastKnownNewestTime" type="String">
       <label>ISO timestamp of the newest release seen so far</label>
       <default></default>

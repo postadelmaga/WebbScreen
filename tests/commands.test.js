@@ -157,3 +157,37 @@ test("meteredCheckCommand distinguishes metered (1/3) vs unmetered (2/4) and fai
         fs.rmSync(binDir, { recursive: true, force: true });
     }
 });
+
+test("clearCacheCommand keeps the images on screen", () => {
+    const c = loadCommands();
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "webbscreen-clear-"));
+    try {
+        const dir = path.join(base, "webbscreen");
+        const env = { ...process.env, XDG_CACHE_HOME: base };
+        assert.equal(runSh(c.clearCacheCommand(), env).status, 0, "no cache directory yet");
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, "shown.jpg"), "a");
+        fs.writeFileSync(path.join(dir, "old.jpg"), "b");
+        assert.equal(runSh(c.pinActiveCommand(quote, dir, "shown.jpg", "DP-1")).status, 0);
+        assert.equal(runSh(c.clearCacheCommand(), env).status, 0);
+        assert.deepEqual(fs.readdirSync(dir).sort(), [".active-DP-1", "shown.jpg"]);
+    } finally {
+        fs.rmSync(base, { recursive: true, force: true });
+    }
+});
+
+test("probeCommand tells a passing failure from a final one", () => {
+    const c = loadCommands();
+    const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "webbscreen-curl-"));
+    try {
+        const probe = c.probeCommand(quote, "UA", ["https://x/a.jpg", "https://x/b.jpg"], 100000, 1000);
+        const cases = [["exit 6", 5], ["printf 'HTTP/2 503\\r\\n'", 5], ["printf 'HTTP/2 404\\r\\n'", 1],
+                       ["printf 'HTTP/2 200\\r\\ncontent-length: 5000\\r\\n'", 0]];
+        for (const [body, code] of cases) {
+            fs.writeFileSync(path.join(binDir, "curl"), "#!/bin/sh\n" + body + "\n", { mode: 0o755 });
+            assert.equal(runSh(probe, { PATH: binDir + ":/usr/bin:/bin" }).status, code, body);
+        }
+    } finally {
+        fs.rmSync(binDir, { recursive: true, force: true });
+    }
+});

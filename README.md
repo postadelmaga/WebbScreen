@@ -99,7 +99,13 @@ When several pictures land at once — a release usually brings a NIRCam and a
 MIRI view — the newest is shown and the rest come up next in the rotation.
 
 Which picture gets chosen is configurable too: the most recent one not shown
-yet, a random one, or always the most recent.
+yet, a random one, or always the most recent. With the last, *Next Wallpaper
+Image* still steps on to the next one you have not seen.
+
+A picture that cannot be downloaded is set aside for ten minutes and then tried
+again; it never counts as shown, and a new release that failed is offered again
+at the next check. *Check Now* in the settings queries the sources at once and
+switches only if they have something new, or if a scheduled change is overdue.
 
 ## What counts as an image
 
@@ -107,6 +113,10 @@ yet, a random one, or always the most recent.
 illustrations, infographics, graphics, diagrams, spectra, compass and annotated
 versions, side-by-side comparisons, and the occasional press photo of the
 observatory itself.
+
+The Hubble stream is not classified the way Webb's is, so a Hubble picture must
+also name the instrument that took it. That removes the explanatory graphics, at
+the price of the few real photographs NASA files without one.
 
 science.nasa.gov classifies every picture, so for both NASA Science sources
 (Webb and Roman) the request itself asks for photographs only, and credits are
@@ -182,7 +192,8 @@ shell that would have run the `HEAD` probes, so a switch onto a cached picture
 makes no network requests at all. A cache entry is per image, not per variant: a
 copy still large enough for the screen is kept even after raising the budget or
 turning the screen-resolution option off — *Empty Cache* in the settings if you
-want those re-fetched larger.
+want those re-fetched larger. That keeps the images on screen at the moment, so
+that the desktop is not left bare at the next login.
 
 ## Caption
 

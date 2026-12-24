@@ -62,8 +62,8 @@ var NASA_SCIENCE_ROMAN_IMAGES = 22809; // science-org "roman-images": Roman scie
 // infographics.
 var NASA_SCIENCE_ROMAN_NOT_PHOTOS = [26318, 26319];
 var NASA_SCIENCE_HUBBLE_IMAGES = 9369; // science-org "hubble-images": Hubble science stills
-// Hubble assets occasionally share Webb's non-photo terms when cross-tagged;
-// Hubble-specific illustrations and compass images are filtered by isPhotograph().
+// Hubble assets share Webb's non-photo terms only when cross-tagged; the stream
+// has no classification of its own, so isPhotograph() does the rest.
 var NASA_SCIENCE_HUBBLE_NOT_PHOTOS = NASA_SCIENCE_NOT_PHOTOS;
 var NASA_SCIENCE_PER_PAGE = 100;
 var NASA_SCIENCE_DEFAULT_PAGES = 2;
@@ -95,7 +95,7 @@ var JWST_API = "https://api.jwstapi.com/all/type/jpg";
 //
 // The apostrophe class covers both the plain and the typographic one: ESA and
 // NASA write "artist’s concept" with U+2019.
-var NON_PHOTO_TITLE = /artist['’]?s?[\s-]*(concept|impression|rendering|illustration|view)|\b(illustrations?|illustrated|artwork|infographics?|graphics?|diagrams?|schematics?|light ?curves?|animations?|simulat(ion|ed)|annotated|compass|collages?|side-?by-?side|compar(ison|ed)|contour|posters?|timelines?|screenshots?|stamps?|visuali[sz]ations?|charts?|graphs?)\b|\bspectr(um|a|oscopy)\b/i;
+var NON_PHOTO_TITLE = /artist['’]?s?[\s-]*(concept|impression|rendering|illustration|view)|\b(illustrations?|illustrated|artwork|infographics?|graphics?|diagrams?|schematics?|light ?curves?|animations?|simulat(ion|ed)|annotated|compass|collages?|side-?by-?side|compar(ison|ed)|contour|posters?|timelines?|screenshots?|stamps?|cutaway|solar cycle|3-?d (?:model|tactile|print)|(?:size|spatial) distribution|radial velocity|visuali[sz]ations?|charts?|graphs?)\b|\bspectr(um|a|oscopy)\b/i;
 var NON_PHOTO_MEDIUM = /artist['’]?s?[\s-]*(concept|impression|illustration|rendering|view)|\b(illustration|illustrated|artwork|infographic|schematic|screenshot|photo ?illustration|photo ?montage)\b|\b(this|a)\s+graphic\b|\bgraphic\s*:/i;
 var NON_PHOTO_TEXT = /artist['’]?s?[\s-]*(concept|impression|illustration|rendering)/i;
 
@@ -116,7 +116,14 @@ function words(text) {
 
 /// True when the entry looks like an actual photograph rather than a diagram,
 /// a spectrum or an artist's rendering.
+///
+/// Hubble's explanatory graphics ("Energy Ladder", "Galaxy Types") carry no
+/// classification and give nothing away in their titles, but they name no
+/// instrument either, while nearly every observation does.
 function isPhotograph(entry) {
+    if (entry.source === "nasahubble" && !entry.instrument) {
+        return false;
+    }
     const title = words(entry.title);
     return !NON_PHOTO_TITLE.test(title)
         && !NON_SKY_TITLE.test(title)
