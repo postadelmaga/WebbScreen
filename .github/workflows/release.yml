@@ -1,0 +1,65 @@
+name: Release
+
+# Pushing a tag such as v1.3.2 tests the tree, builds the archive and publishes
+# the GitHub release. The notes are that version's line in OPENDESKTOP.md.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version and write the notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          packaged="$(jq -r .KPlugin.Version package/metadata.json)"
+          if [ "$version" != "$packaged" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $packaged in package/metadata.json"
+            exit 1
+          fi
+
+          changes="$(awk -v p="$version — " 'index($0, p) == 1 { print substr($0, length(p) + 1); exit }' OPENDESKTOP.md)"
+          if [ -z "$changes" ]; then
+            echo "::error::No changelog line for $version in OPENDESKTOP.md"
+            exit 1
+          fi
+
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cat > notes.md <<NOTES
+          ### What's changed
+
+          $changes
+
+          ### Upgrade
+
+          \`\`\`sh
+          git pull && ./install.sh
+          systemctl --user restart plasma-plasmashell.service
+          \`\`\`
+
+          Or from the attached archive:
+
+          \`\`\`sh
+          kpackagetool6 --type Plasma/Wallpaper --upgrade webbscreen-$version.tar.gz
+          systemctl --user restart plasma-plasmashell.service
+          \`\`\`
+          NOTES
+
+      - name: Build the archive
+        run: git archive --format=tar.gz -o "webbscreen-$VERSION.tar.gz" HEAD:package
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "webbscreen-$VERSION.tar.gz" \
+            --verify-tag --title "Webb Screen $VERSION" --notes-file notes.md
