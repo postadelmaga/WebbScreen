@@ -41,11 +41,12 @@ function wallpaper(config, run, entries, errors) {
         start() { this.running = true; }, restart() { this.running = true; }, stop() { this.running = false; } });
     const root = {
         width: 1920, height: 1080, imageFillMode: 2, cacheDir: "/c", domain: "d", historyLimit: 15,
-        pool: [], queue: [], attempt: 0, poolFetchedAt: 0, poolTtlMs: 900000, operationId: 0, busy: false,
+        pool: [], queue: [], attempt: 0, poolFetchedAt: 0, poolTtlMs: 900000, checkIntervalMs: 10800000, operationId: 0, busy: false,
+        prefetchedId: "", prefetchingId: "", prefetchOp: 0, prefetchWaiter: null,
         rejected: {}, retryAfterMs: 600000, freshEntries: [], pendingNewest: 0, sourceErrors: "",
         configuration: {
-            UpdateMode: 0, UpdateIntervalSeconds: 300, CheckIntervalMinutes: 60, SwitchOnNewImage: true,
-            Selection: 0, MaxDownloadMegabytes: 25, SkipLowResolution: true, SkipOnMetered: false,
+            UpdateMode: 0, UpdateIntervalSeconds: 300, SwitchOnNewImage: true,
+            Selection: 0, CurrentTitle: "", SkipOnMetered: false,
             CachedImageCount: 20, CurrentImagePath: "/c/current", CurrentId: "current", History: "",
             HistoryIndex: -1, SeenIds: [], LastUpdateTime: new Date().toISOString(), LastKnownNewestTime: "",
             ...config
@@ -53,7 +54,7 @@ function wallpaper(config, run, entries, errors) {
     };
     const context = {
         root, Sources, Commands: loadLibrary("code/commands.js"),
-        Image: { PreserveAspectCrop: 2, Stretch: 0 },
+        Image: { PreserveAspectCrop: 2 },
         Screen: { width: 1920, height: 1080, devicePixelRatio: 1, name: "X" },
         shell: {
             isAvailable: () => true, quote: s => "'" + s + "'",
@@ -64,7 +65,7 @@ function wallpaper(config, run, entries, errors) {
                 }
             }
         },
-        checkTimer: timer(), rotateTimer: timer(), i18nd: (d, s) => s, console: { log() {}, warn() {} }
+        checkTimer: timer(), rotateTimer: timer(), prefetchTimer: timer(), i18nd: (d, s) => s, console: { log() {}, warn() {} }
     };
     vm.createContext(context);
     for (const [name, source] of FUNCTIONS) {
@@ -157,9 +158,9 @@ test("a new release that failed to download is offered again at the next poll", 
     assert.equal(w2.configuration.LastKnownNewestTime, new Date(2e12).toISOString());
 });
 
-test("always the most recent: Next steps on, and an unusable picture is fetched once", () => {
+test("an unusable picture is fetched once, then passed over", () => {
     let downloads = 0;
-    const w = wallpaper({ Selection: 2 }, c => {
+    const w = wallpaper({}, c => {
         if (isDownload(c) && c.includes("/0.jpg")) {
             ++downloads;
             return { code: 4 };
@@ -167,11 +168,65 @@ test("always the most recent: Next steps on, and an unusable picture is fetched 
         return succeed(c);
     }, entries(10));
     w.advance(false);
-    w.advance(false);
     assert.equal(w.configuration.CurrentId, "e1");
-    assert.equal(downloads, 1);
-    w.advance(true);
+    w.advance(false);
     assert.equal(w.configuration.CurrentId, "e2");
+    assert.equal(downloads, 1);
+});
+
+test("the next image is prefetched, and is the one shown next even at random", () => {
+    for (const Selection of [0, 1]) {
+        const w = wallpaper({ Selection }, succeed, entries(30));
+        w.advance(false);
+        const onScreen = w.configuration.CurrentId;
+        w.prefetchNext(3);
+        assert.equal(w.configuration.CurrentId, onScreen);
+        const next = w.prefetchedId;
+        assert.ok(next.length > 0 && next !== onScreen);
+        w.advance(false);
+        assert.equal(w.configuration.CurrentId, next);
+    }
+});
+
+test("a switch to the image being prefetched waits for it instead of fetching it twice", () => {
+    for (const code of [0, 4]) {
+        let downloads = 0;
+        let finish = null;
+        const w = wallpaper({}, c => {
+            downloads += isDownload(c) && c.includes("/1.jpg") ? 1 : 0;
+            return succeed(c);
+        }, entries(5));
+        w.advance(false);
+        const fetchEntry = w.fetchEntry;
+        w.fetchEntry = (entry, candidates, alive, done) => {
+            w.fetchEntry = fetchEntry;
+            finish = () => done(code === 0 ? { path: "/c/e1.jpg", url: "u", downloaded: true } : { permanent: true });
+        };
+        w.prefetchNext(3);
+        w.advance(true);
+        assert.equal(w.busy, true);
+        assert.equal(w.configuration.CurrentId, "e0");
+        finish();
+        assert.equal(w.configuration.CurrentId, code === 0 ? "e1" : "e2");
+        assert.equal(w.busy, false);
+        assert.equal(downloads, code === 0 ? 1 : 0);
+    }
+});
+
+test("nothing is prefetched on a metered connection or while waiting for releases", () => {
+    let downloads = 0;
+    const count = c => {
+        downloads += isDownload(c) ? 1 : 0;
+        return isMetered(c) ? { code: 0 } : succeed(c);
+    };
+    const metered = wallpaper({ SkipOnMetered: true }, count, []);
+    metered.pool = entries(5);
+    metered.prefetchNext(3);
+    assert.equal(metered.prefetchingId, "");
+    const waiting = wallpaper({ UpdateMode: 1 }, count, []);
+    waiting.pool = entries(5);
+    waiting.prefetchNext(3);
+    assert.equal(downloads, 0);
 });
 
 test("the list of shown images survives a restart with a deep archive", () => {
@@ -195,8 +250,8 @@ test("Check Now switches only for something new, in every mode", () => {
 });
 
 test("a failing source is reported even when the others answer", () => {
-    const w = wallpaper({}, succeed, entries(5), ["jwstapi: HTTP 403"]);
+    const w = wallpaper({}, succeed, entries(5), ["esa: HTTP 403"]);
     w.advance(true);
     assert.equal(w.configuration.CurrentId, "e0");
-    assert.equal(w.configuration.LastStatusMessage, "jwstapi: HTTP 403");
+    assert.equal(w.configuration.LastStatusMessage, "esa: HTTP 403");
 });

@@ -20,21 +20,9 @@
       <label>Use the Hubble Space Telescope release stream on science.nasa.gov (STScI)</label>
       <default>true</default>
     </entry>
-    <entry name="NasaPages" type="Int">
-      <label>Number of 100-item pages to fetch per NASA Science source (1 to 5)</label>
-      <default>2</default>
-    </entry>
     <entry name="SourceEsa" type="Bool">
       <label>Use the ESA/Webb image feed</label>
       <default>true</default>
-    </entry>
-    <entry name="SourceJwstApi" type="Bool">
-      <label>Use jwstapi.com (MAST); requires an API key</label>
-      <default>false</default>
-    </entry>
-    <entry name="JwstApiKey" type="String">
-      <label>API key for jwstapi.com</label>
-      <default></default>
     </entry>
 
     <!-- Update policy -->
@@ -46,35 +34,23 @@
       <label>Seconds between wallpaper changes in timer mode</label>
       <default>21600</default>
     </entry>
-    <entry name="CheckIntervalMinutes" type="Int">
-      <label>Minutes between checks for newly published images</label>
-      <default>60</default>
-    </entry>
     <entry name="SwitchOnNewImage" type="Bool">
       <label>In timer mode, switch immediately when a source publishes a new image</label>
       <default>true</default>
     </entry>
     <entry name="Selection" type="Int">
-      <label>0 - newest unseen first, 1 - random, 2 - strictly newest</label>
+      <label>0 - newest unseen first, 1 - random (2 was retired and reads as 0)</label>
       <default>0</default>
     </entry>
 
     <!-- Downloads -->
-    <entry name="MaxDownloadMegabytes" type="Int">
-      <label>Largest image variant to download, in megabytes</label>
-      <default>25</default>
-    </entry>
     <entry name="PhotographsOnly" type="Bool">
       <label>Skip artist concepts, diagrams and spectra</label>
       <default>true</default>
     </entry>
     <entry name="MatchScreenResolution" type="Bool">
-      <label>Download the smallest variant that still covers the screen instead of the largest that fits the budget</label>
+      <label>Save data: download the smallest variant that still covers the screen instead of the best that fits the budget</label>
       <default>false</default>
-    </entry>
-    <entry name="SkipLowResolution" type="Bool">
-      <label>Only use images large enough for the screen in the chosen fill mode</label>
-      <default>true</default>
     </entry>
     <entry name="SkipOnMetered" type="Bool">
       <label>Pause automatic downloads on metered network connections</label>
@@ -87,7 +63,7 @@
 
     <!-- Presentation -->
     <entry name="FillMode" type="Int">
-      <label>Sizing, cropping and positioning of the wallpaper image</label>
+      <label>Image.fillMode value: 1 - fit, 2 - crop, 6 - centred; anything else reads as crop</label>
       <default>2</default>
     </entry>
     <entry name="Color" type="Color">
@@ -103,11 +79,7 @@
       <default>true</default>
     </entry>
     <entry name="ShowInfoDescription" type="Bool">
-      <label>Include a short description of the subject in the caption</label>
-      <default>true</default>
-    </entry>
-    <entry name="ShowInfoInstrument" type="Bool">
-      <label>Include the telescope instrument (such as NIRCam, MIRI, WFC3) in the caption</label>
+      <label>Full caption: include the telescope instrument and a short description of the subject</label>
       <default>true</default>
     </entry>
     <entry name="InfoOverlayCorner" type="Int">

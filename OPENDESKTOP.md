@@ -54,16 +54,15 @@ SOURCES, EACH TOGGLEABLE
  • NASA Science — Roman (science.nasa.gov) — official wide-field science imagery from the Nancy Grace Roman Space Telescope on science.nasa.gov (STScI).
  • NASA Science — Hubble (science.nasa.gov) — official science imagery from the Hubble Space Telescope on science.nasa.gov (STScI).
  • ESA/Webb (esawebb.org) — the same joint releases, plus ESA's own Picture of the Month, which appears nowhere else. A picture published by both is shown once.
- • jwstapi.com (MAST) — raw instrument products; off by default, needs a key.
 
 THREE UPDATE POLICIES
  • Rotate on a schedule, from 5 seconds to 1 week.
  • Only when a source actually publishes a new image.
  • Manually, from the desktop context menu.
-Rotating and polling are two independent clocks, so a short rotation interval never re-queries the APIs — it walks the pool already fetched. In schedule mode a brand-new release can be made to take over immediately.
+Rotating and polling are two independent clocks, so a short rotation interval never re-queries the APIs — it walks the pool already fetched. In schedule mode a brand-new release can be made to take over immediately. The next picture is fetched ahead of time, so moving on is immediate.
 
 SIZED FOR YOUR SCREEN
-Pictures are never shown enlarged. The plugin works out what your screen needs in physical pixels — fractional scaling included — and for the positioning you chose: cropped and stretched pictures must be both as wide and as tall as the screen, fitted ones must reach one edge. NASA renders each picture at exactly that width up to 5000 px (or uses the native master on 5K+ screens), every download is verified and measured before it is shown, and a cached copy too small for a new screen is fetched again. A download budget (25 MB by default) caps the file size, and an optional "no more than the screen can show" mode cuts a typical release from 22 MB to 5 MB with no visible difference.
+Pictures are never shown enlarged. The plugin works out what your screen needs in physical pixels — fractional scaling included — and for the positioning you chose: cropped pictures must be both as wide and as tall as the screen, fitted ones must reach one edge, and those so tall or so wide that cropping would hide most of them are left out. By default you get NASA's original file up to 25 MB; a data-saving mode fetches just enough for your screen. Every download is verified and measured before it is shown, and a cached copy too small for a new screen is fetched again.
 
 ONLY REAL PHOTOGRAPHS
 On by default: artist concepts, illustrations, infographics, diagrams, spectra, compass and annotated versions and side-by-side comparisons are left out, as are Hubble-only frames filed in joint releases.

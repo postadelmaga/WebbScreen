@@ -191,3 +191,23 @@ test("probeCommand tells a passing failure from a final one", () => {
         fs.rmSync(binDir, { recursive: true, force: true });
     }
 });
+
+test("large_enough rejects small pictures and those cropped to less than a third", () => {
+    const c = loadCommands();
+    const check = (size, floor) => spawnSync("sh", ["-c",
+        `file() { echo 'JPEG image data, density 72x72, ${size}, components 3'; }; `
+        + c.largeEnoughFunction(floor) + "large_enough x"]).status === 0;
+    const fill = { width: 1920, height: 1080, fillsScreen: true };
+    assert.equal(check("4254x4000", fill), true);
+    assert.equal(check("1919x1079", fill), true);
+    assert.equal(check("1800x1200", fill), false);
+    assert.equal(check("4254x11181", fill), false);
+    assert.equal(check("12000x2000", fill), false);
+    assert.equal(check("4254x11181", { ...fill, fillsScreen: false }), true);
+});
+
+test("cacheFileName names a TIFF rendered by NASA for the JPEG it is", () => {
+    const c = loadCommands();
+    assert.equal(c.cacheFileName("n:a", "https://x/dynamicimage/assets/a.tif?w=1920&fit=clip"), "n_a.jpg");
+    assert.equal(c.cacheFileName("n:a", "https://x/content/dam/a.tif"), "n_a.tif");
+});

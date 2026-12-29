@@ -10,9 +10,8 @@ imagery from the James Webb, Nancy Grace Roman and Hubble space telescopes.
 
 ![The wallpaper mid-rotation, with the caption card and the settings page open](screenshots/desktop.png)
 
-New Webb, Roman and Hubble releases from NASA Science and ESA/Webb (and, optionally, MAST) are
-merged into one stream, deduplicated and sorted newest first. The plugin picks a picture,
-downloads the largest variant that fits your download budget, and optionally
+New Webb, Roman and Hubble releases from NASA Science and ESA/Webb are merged into one stream, deduplicated and sorted newest first. The plugin picks a picture,
+downloads the sharpest version up to 25 MB, and optionally
 names it in a small card on the desktop. Nothing to compile — when Plasma's
 `executable` data engine (`plasma5support`) is present, image downloads and cache
 housekeeping run through `curl`; otherwise the plugin still loads without error
@@ -55,21 +54,22 @@ a `git pull` is enough. To remove the plugin and its image cache:
 
 ## Sources
 
-| Source | API key | Notes |
-| --- | --- | --- |
-| **NASA Science — Webb** (`science.nasa.gov`) | no | `webbtelescope.org` (STScI) has been retired and now redirects here. Read through the WordPress REST API as *science assets*: one record per picture rather than per press release, each titled for what it shows, classified (photograph, artist concept, infographic, spectrum, video…) and listing its native size. Configurable archive depth (1–5 pages of 100 items, 2 by default), at up to 5000 px via dynamic renditions (or direct native master when affordable or needed on 5K+ screens). **The main source.** |
-| **NASA Science — Roman** (`science.nasa.gov`) | no | Official Nancy Grace Roman Space Telescope wide-field science releases from the same NASA Science / STScI asset stream (`roman-images`), classified, filtered and sized the same way as Webb. |
-| **NASA Science — Hubble** (`science.nasa.gov`) | no | Official Hubble Space Telescope science releases from the same NASA Science / STScI asset stream (`hubble-images`), filtered to keep Hubble observations and sized the same way as Webb. |
-| **ESA/Webb** (`esawebb.org`) | no | RSS image feed (the last 25 images); the CDN serves `large` (full-resolution), `wallpaper5`, `wallpaper4` and `screen` variants. Carries the same joint releases as NASA, plus ESA's own *Picture of the Month*, which appears nowhere else. |
-| **jwstapi.com** (MAST) | required | Community index of processed JWST products. Off by default: it needs a key, and it returns raw instrument previews rather than press-ready pictures. |
+| Source | Notes |
+| --- | --- |
+| **NASA Science — Webb** (`science.nasa.gov`) | `webbtelescope.org` (STScI) has been retired and now redirects here. Read through the WordPress REST API as *science assets*: one record per picture rather than per press release, each titled for what it shows, classified (photograph, artist concept, infographic, spectrum, video…) and listing its native size. The latest 200 items, as the original file when it fits the download budget, otherwise as a rendition up to 5000 px wide. **The main source.** |
+| **NASA Science — Roman** (`science.nasa.gov`) | Official Nancy Grace Roman Space Telescope wide-field science releases from the same NASA Science / STScI asset stream (`roman-images`), classified, filtered and sized the same way as Webb. |
+| **NASA Science — Hubble** (`science.nasa.gov`) | Official Hubble Space Telescope science releases from the same NASA Science / STScI asset stream (`hubble-images`), filtered to keep Hubble observations and sized the same way as Webb. |
+| **ESA/Webb** (`esawebb.org`) | RSS image feed (the last 25 images); the CDN serves `large` (full-resolution), `wallpaper5`, `wallpaper4` and `screen` variants. Carries the same joint releases as NASA, plus ESA's own *Picture of the Month*, which appears nowhere else. |
 
-Each source can be switched on or off independently in the wallpaper settings.
+Each source is a picture card in the wallpaper settings: click it to switch the
+source on or off.
 All enabled sources are merged and sorted newest first. A joint release goes out
 from ESA and NASA at once under the same title, so the same picture is
 recognised by its title and day and kept once — the NASA copy, which states its
 size and can be rendered at exactly the width the screen needs.
 
-Two earlier sources have been dropped. The NASA Image and Video Library indexes only
+Three earlier sources have been dropped. jwstapi.com needed a key and returned raw
+instrument previews rather than press-ready pictures. The NASA Image and Video Library indexes only
 the July 2022 first-release set and nothing since. Flickr's keyless public feed
 stops at 1024 px, so with the screen-width floor on it contributed nothing; with
 a key it mirrored the NASA releases already fetched in full.
@@ -85,10 +85,14 @@ Three modes, chosen in the wallpaper settings:
 - **Manually** — only via *Next Wallpaper Image* in the desktop context menu.
 
 Rotating and polling are two independent clocks. Rotation moves through the
-images already fetched — the pool is reused for 15 minutes — so a 5 second
-interval costs one download per change and never re-queries the APIs. The
-sources are polled separately, on the *Check for new images every* interval,
-and a switch only happens when one is actually due.
+images already listed, so it costs one download per change at any interval and
+never re-queries the APIs. The sources are checked separately every three hours
+(ten minutes after a check that failed), and a switch only happens when one is
+actually due.
+
+The next picture is downloaded a few seconds after the current one appears, so
+*Next Wallpaper Image* is immediate. Not on a metered connection, and not when
+waiting for new releases.
 
 In schedule mode, *Switch as soon as a source publishes a new image* makes a
 fresh release take over immediately instead of waiting its turn. You can also
@@ -99,13 +103,13 @@ When several pictures land at once — a release usually brings a NIRCam and a
 MIRI view — the newest is shown and the rest come up next in the rotation.
 
 Which picture gets chosen is configurable too: the most recent one not shown
-yet, a random one, or always the most recent. With the last, *Next Wallpaper
-Image* still steps on to the next one you have not seen.
+yet, or a random one.
 
 A picture that cannot be downloaded is set aside for ten minutes and then tried
 again; it never counts as shown, and a new release that failed is offered again
-at the next check. *Check Now* in the settings queries the sources at once and
-switches only if they have something new, or if a scheduled change is overdue.
+at the next check. *Check Now*, under *Advanced* in the settings, queries the sources at once and
+switches only if they have something new, or if a scheduled change is overdue;
+settings you have just changed must be applied first.
 
 ## What counts as an image
 
@@ -141,44 +145,49 @@ showing a *new* image does, browser style.
 
 ## Resolution and cache
 
-Each source offers the same picture in several sizes. Before downloading, the
-plugin issues `HEAD` requests down the candidate list, biggest first, and takes
-the first variant that fits the configured budget (25 MB by default — enough
-for the full-resolution ESA/Webb releases, which run around 4000×4000). A
-fixed 20 KB floor rejects error pages served with a 200.
+Each source offers the same picture in several sizes. The *Quality* setting
+decides which one is fetched; nothing over 25 MB ever is, and a fixed 20 KB floor
+rejects error pages served with a 200.
 
-*Download no more than the screen can show* (off by default) starts that list
-at the smallest variant that is still large enough for the screen instead. The
-wallpaper is drawn at screen resolution either way — the `Image` decodes no
-more than that — so it looks the same, but on a 1920-wide screen a typical NASA
-Science release is then 5 MB instead of 22 MB and takes a third of the CPU to
-decode. science.nasa.gov renders any width, so it is asked for exactly the one
-the screen needs. ESA's own variants are not reordered: its wallpaper sizes are
-fixed crops, enlarged by ESA when the original is smaller than they are, so
-they are only used once the original has proved too big for the budget. Leave
-the option off if you keep what *Save a Copy to Pictures* hands you: that is
-the file that was fetched.
+- **Best** (default) — NASA's original file when it is within 25 MB, otherwise
+  the largest version that is. It is also the file *Save a Copy to Pictures*
+  hands you.
+- **Save data** — the smallest version that still covers the screen: on a
+  1920-wide screen a typical NASA Science release is then 5 MB instead of 22 MB.
+  Originals up to 6 MB are still preferred.
 
-*Only use images at least as large as the screen* (on by default) keeps every
-picture from being enlarged on screen. What "large enough" means depends on the
-positioning: *Scaled and cropped* and *Scaled* cover the whole screen, so the
-picture must be both as wide and as tall as the screen in physical pixels (a
-1746×982 desktop at 110 % is 1920×1080); the other modes fit it inside, where
-reaching either edge is enough. It is applied twice. Before anything is
-requested, a variant whose stated size falls short is dropped. After the
-download the file itself is measured with `file`, which catches the pictures
-whose size no source states (ESA's originals): one that falls short is deleted
-and the next picture is tried. A cached copy that has become too small — a
-bigger screen, a mode that needs more — is replaced the same way.
+The original comes first because NASA's rendition service cannot always be
+trusted: for some pictures it enlarges a small proxy to the size asked for, and
+the result has all the pixels and none of the detail. Nothing in the answer
+gives that away. Originals over 60 megapixels are left to the service, because
+Qt refuses to decode them.
+
+ESA's wallpaper sizes are fixed crops, enlarged by ESA when the original is
+smaller than they are, so they are only used once the original has proved too
+big for the budget.
+
+Two kinds of picture are left out:
+
+- **Too small** — one that would be enlarged on screen. With *Scaled and
+  cropped* a picture must be both as wide and as tall as the screen in physical
+  pixels (a 1746×982 desktop at 110 % is 1920×1080); the other modes fit it
+  inside, where reaching either edge is enough.
+- **Too tall or too wide** — with *Scaled and cropped*, one that would lose more
+  than two thirds to the crop. *Scaled, keep proportions* shows these whole.
+
+Both rules are applied twice: to the size the source states, before anything is
+requested, and to the downloaded file, measured with `file`, which catches the
+pictures whose size no source states (ESA's originals). A cached copy that no
+longer qualifies — a bigger screen, another positioning — is replaced the same
+way.
 
 science.nasa.gov renders its images on the fly up to 5000 px wide (wider
 requests silently fall back to a 1280 px thumbnail on NASA's side) and answers
 neither `Content-Length` nor range requests, so dynamic rendition sizes are
 estimated from pixel count (PNG ≈ 1.6 bytes/pixel, JPEG ≈ 0.3 bytes/pixel) and
 re-checked after download — a variant that blew the budget is deleted and the
-next smaller one is tried. For non-TIFF masters wider than 5000 px, the direct
-`/content/dam/` file (which does report `Content-Length` on `HEAD`) is also
-considered when it fits the budget or when a 5K+ screen needs more than 5000 px.
+next smaller one is tried. TIFF originals are always fetched as renditions, which
+are JPEG.
 Every download and cached file is verified with `file` (`image/*` MIME type and
 pixel dimensions) so HTML error pages served with HTTP 200 can never enter the
 cache.
@@ -190,9 +199,8 @@ pruning on one monitor never deletes an image still shown on another. Rotating
 back onto an image still on disk costs nothing: the cache is checked in the same
 shell that would have run the `HEAD` probes, so a switch onto a cached picture
 makes no network requests at all. A cache entry is per image, not per variant: a
-copy still large enough for the screen is kept even after raising the budget or
-turning the screen-resolution option off — *Empty Cache* in the settings if you
-want those re-fetched larger. That keeps the images on screen at the moment, so
+copy still large enough for the screen is kept even after changing *Quality* —
+*Empty Cache*, under *Advanced* in the settings, if you want those re-fetched. That keeps the images on screen at the moment, so
 that the desktop is not left bare at the next login.
 
 ## Caption
@@ -202,8 +210,8 @@ you are looking at: the subject title, the telescope instrument (`NIRCam`,
 `MIRI`, `WFC3`, etc.), a short description of the subject, and the credit line.
 It respects Plasma's panel-free desktop area (`availableScreenRect`) so it stays
 clear of top, bottom or side panels. On by default; the description and
-instrument lines can be toggled independently, and the card can be moved to any
-of the four corners — or hidden entirely — in the wallpaper settings.
+instrument lines can be left out, and the card can be moved to any of the four
+corners — or hidden entirely — in the wallpaper settings.
 
 ## Desktop context menu
 
@@ -259,3 +267,14 @@ GPL-3.0-or-later — see [LICENSE](LICENSE).
 The images themselves belong to their respective missions and carry their own
 (generally permissive) terms: NASA/ESA/CSA/STScI/Caltech-IPAC. This project is
 not affiliated with or endorsed by NASA, ESA, CSA, STScI or Caltech/IPAC.
+
+The four sample pictures on the source cards in the settings
+(`contents/ui/sources/`) are cropped and reduced from:
+
+- [NGC 604](https://science.nasa.gov/asset/webb/ngc-604-nircam-image/) — NASA, ESA, CSA, STScI
+- [Dark Clouds in Rosette Nebula](https://science.nasa.gov/asset/hubble/dark-clouds-in-rosette-nebula/) —
+  NASA, ESA, STScI; image processing: Joseph DePasquale (STScI)
+- [Orion Nebula](https://science.nasa.gov/asset/roman/orion-nebula/) — NASA, STScI, Caltech/IPAC;
+  image processing: Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Alyssa Pagan (STScI),
+  Dario Fadda (STScI), Maxime Rizzo (NASA-GSFC)
+- [Pillars of gas protecting protostars](https://esawebb.org/images/potm2611e/) — ESA/Webb, NASA & CSA

@@ -27,7 +27,10 @@ WallpaperItem {
     readonly property string picturesDir:
         Sources.stripFileUrl(StandardPaths.writableLocation(StandardPaths.PicturesLocation)) + "/WebbScreen"
 
-    readonly property int imageFillMode: root.configuration.FillMode
+    /// Settings saved by older versions may still say "stretched" or "tiled".
+    readonly property int imageFillMode:
+        root.configuration.FillMode === Image.PreserveAspectFit || root.configuration.FillMode === Image.Pad
+            ? root.configuration.FillMode : Image.PreserveAspectCrop
     readonly property url imageSource: {
         const path = root.configuration.CurrentImagePath;
         if (path.length === 0) {
@@ -92,10 +95,27 @@ WallpaperItem {
     /// Sources that failed during the last query while others answered.
     property string sourceErrors: ""
 
-    /// How long a fetched pool may be reused before the sources are queried
-    /// again. Short rotation intervals advance within this window, so testing
-    /// at 5 seconds does not hammer the APIs.
-    readonly property int poolTtlMs: 15 * 60 * 1000
+    /// How often the sources are asked for new releases, which come out a few
+    /// times a week. A failed check is repeated after `retryAfterMs`.
+    readonly property int checkIntervalMs: 3 * 60 * 60 * 1000
+    /// How long a fetched pool may be reused before a switch queries the
+    /// sources again. Longer than the interval above, so that rotation leaves
+    /// that to the regular check, whatever its own pace.
+    readonly property int poolTtlMs: 2 * root.checkIntervalMs
+
+    /// The next image, fetched ahead of time so that switching to it is
+    /// immediate: the id of the one in the cache, and of the one on its way.
+    property string prefetchedId: ""
+    property string prefetchingId: ""
+    /// Bumped to abandon a prefetch, as operationId is for a switch.
+    property int prefetchOp: 0
+    /// Set when a switch needs the very image being prefetched: called once
+    /// that is settled, instead of downloading the same file twice.
+    property var prefetchWaiter: null
+
+    /// What the caption card describes. Follows the picture on screen, not the
+    /// configuration, which changes before the new picture is decoded.
+    property var caption: ({ title: "", instrument: "", description: "", credit: "", sourceName: "" })
 
     /* ------------------------------------------------------------ helpers */
 
@@ -113,36 +133,28 @@ WallpaperItem {
         if (root.configuration.SourceEsa) {
             enabled.push("esa");
         }
-        if (root.configuration.SourceJwstApi) {
-            enabled.push("jwstapi");
-        }
         return {
             enabledSources: enabled,
-            nasaPages: root.configuration.NasaPages,
             maxBytes: root.maxBytes(),
-            skipLowResolution: root.configuration.SkipLowResolution,
             targetWidth: root.targetWidth(),
             targetHeight: root.targetHeight(),
             fillsScreen: root.fillsScreen(),
             matchScreen: root.configuration.MatchScreenResolution,
-            photographsOnly: root.configuration.PhotographsOnly,
-            jwstApiKey: root.configuration.JwstApiKey
+            photographsOnly: root.configuration.PhotographsOnly
         };
     }
 
+    /// No file larger than this is ever fetched.
     function maxBytes() {
-        return Math.max(1, root.configuration.MaxDownloadMegabytes) * 1024 * 1024;
+        return 25 * 1024 * 1024;
     }
 
     /**
      * The smallest image worth putting on this screen, for the size check run
-     * on the downloaded file; null when SkipLowResolution is off. Mirrors what
-     * sourceConfig() hands the sources for the variants they offer.
+     * on the downloaded file. Mirrors what sourceConfig() hands the sources for
+     * the variants they offer.
      */
     function sizeFloor() {
-        if (!root.configuration.SkipLowResolution) {
-            return null;
-        }
         return {
             width: root.targetWidth(),
             height: root.targetHeight(),
@@ -150,12 +162,11 @@ WallpaperItem {
         };
     }
 
-    /// Cropping and stretching cover the whole screen, so the picture has to
+    /// Cropping covers the whole screen, so the picture has to
     /// be both wide and tall enough; the other modes fit it inside, where
     /// reaching either edge is enough.
     function fillsScreen() {
-        return root.imageFillMode === Image.PreserveAspectCrop
-            || root.imageFillMode === Image.Stretch;
+        return root.imageFillMode === Image.PreserveAspectCrop;
     }
 
     /// The screen in physical pixels: the widest and the tallest this desktop
@@ -245,6 +256,7 @@ WallpaperItem {
         root.freshEntries = [];
         root.pendingNewest = 0;
         root.sourceErrors = "";
+        root.cancelPrefetch();
         root.rescheduleTimer();
     }
 
@@ -256,17 +268,20 @@ WallpaperItem {
         return (Screen && Screen.name) ? String(Screen.name) : "default";
     }
 
+    /// The name of a file directly inside the cache, "" for anything else.
+    function cachedFileName(pathOrUrl) {
+        const path = String(pathOrUrl || "");
+        const prefix = root.cacheDir + "/";
+        const fileName = path.indexOf(prefix) === 0 ? path.slice(prefix.length) : "";
+        return fileName.indexOf("/") === -1 ? fileName : "";
+    }
+
     function pinCurrentInCache(pathOrUrl) {
         if (!shell.isAvailable()) {
             return;
         }
-        const path = String(pathOrUrl || "");
-        const prefix = root.cacheDir + "/";
-        if (path.indexOf(prefix) !== 0) {
-            return;
-        }
-        const fileName = path.slice(prefix.length);
-        if (fileName.length > 0 && fileName.indexOf("/") === -1) {
+        const fileName = root.cachedFileName(pathOrUrl);
+        if (fileName.length > 0) {
             shell.run(Commands.pinActiveCommand(shell.quote, root.cacheDir, fileName, root.screenKey()), null);
         }
     }
@@ -285,6 +300,7 @@ WallpaperItem {
             if (result.code === 0) {
                 console.log("WebbScreen: skipping automatic download on metered connection");
                 root.busy = false;
+                root.retryCheckSoon();
                 root.ensureRotation();
                 return;
             }
@@ -345,9 +361,14 @@ WallpaperItem {
             rotateTimer.stop();
             return;
         }
-        checkTimer.interval = Math.max(5, root.configuration.CheckIntervalMinutes) * 60000;
+        checkTimer.interval = root.checkIntervalMs;
         checkTimer.restart();
         root.restartRotation();
+    }
+
+    /// After a check that got no answer: do not wait for the next regular one.
+    function retryCheckSoon() {
+        checkTimer.interval = root.retryAfterMs;
     }
 
     /**
@@ -493,7 +514,7 @@ WallpaperItem {
             if (op !== root.operationId) {
                 return;
             }
-            root.queue = root.orderPool(root.pool, manual);
+            root.queue = root.orderPool(root.pool);
             root.attempt = 0;
             root.tryNextCandidate(op);
         });
@@ -532,6 +553,7 @@ WallpaperItem {
     function onEntriesFetched(entries, errors, force, manual, op) {
         root.configuration.LastCheckTime = new Date().toISOString();
         if (entries.length === 0) {
+            root.retryCheckSoon();
             root.busy = false;
             root.setStatus(errors.length > 0 ? errors.join(" · ") : i18nd(root.domain, "No images found"));
             console.warn("WebbScreen:", root.statusMessage);
@@ -542,6 +564,9 @@ WallpaperItem {
         root.setStatus(root.sourceErrors);
         if (errors.length > 0) {
             console.warn("WebbScreen:", root.sourceErrors);
+        }
+        if (checkTimer.interval !== root.checkIntervalMs) {
+            checkTimer.interval = root.checkIntervalMs;
         }
         root.pool = entries;
         root.poolFetchedAt = Date.now();
@@ -573,6 +598,7 @@ WallpaperItem {
 
         if (!dueAnyway && !switchToNew) {
             root.busy = false;
+            prefetchTimer.restart();
             root.ensureRotation();
             return;
         }
@@ -585,29 +611,25 @@ WallpaperItem {
                 // something to fall back on if that cannot be fetched.
                 const inPrimary = {};
                 primary.forEach(entry => { inPrimary[entry.id] = true; });
-                root.queue = primary.concat(root.orderPool(entries, manual).filter(entry => !inPrimary[entry.id]));
+                root.queue = primary.concat(root.orderPool(entries).filter(entry => !inPrimary[entry.id]));
             } else {
                 root.queue = primary;
             }
         } else {
-            root.queue = root.orderPool(entries, force && manual);
+            root.queue = root.orderPool(entries);
         }
         root.attempt = 0;
         root.tryNextCandidate(op);
     }
 
     /**
-     * The pool in the order it should be tried. `stepping` is set when the user
-     * asked for the next image: "always the most recent" then moves on to the
-     * next unseen one, since offering the same picture again would do nothing.
+     * The pool in the order it should be tried, starting with the image
+     * prefetched for this switch.
      */
-    function orderPool(entries, stepping) {
+    function orderPool(entries) {
         let usable = entries.filter(entry => !root.isRejected(entry));
         if (usable.length === 0) {
             usable = entries.slice();
-        }
-        if (root.configuration.Selection === 2 && !stepping) {
-            return usable; // already newest first
         }
         const seen = root.configuration.SeenIds || [];
         let unseen = usable.filter(entry => seen.indexOf(entry.id) === -1);
@@ -642,6 +664,10 @@ WallpaperItem {
                 unseen[j] = tmp;
             }
         }
+        const ready = unseen.findIndex(entry => entry.id === root.prefetchingId || entry.id === root.prefetchedId);
+        if (ready > 0) {
+            unseen.unshift(unseen.splice(ready, 1)[0]);
+        }
         return unseen.concat(fallback);
     }
 
@@ -661,60 +687,76 @@ WallpaperItem {
             root.ensureRotation();
             return;
         }
-        root.tryEntry(root.queue[root.attempt++], null, op);
+        root.tryEntry(root.queue[root.attempt++], op);
     }
 
-    /**
-     * Picks a variant of `entry` and installs it. `candidates` narrows the
-     * search after a variant turned out to be unusable; null means "all of them".
-     */
-    function tryEntry(entry, candidates, op) {
-        if (op !== root.operationId) {
-            return;
-        }
-        const remaining = candidates || entry.candidates;
-        if (remaining.length === 0) {
-            root.reject(entry, true);
-            root.tryNextCandidate(op);
-            return;
-        }
-
-        if (!shell.isAvailable()) {
-            // Pure-QML fallback (no plasma5support): probe candidates with
-            // XMLHttpRequest HEAD and stream the best fitting variant directly.
-            Sources.probeCandidates(remaining, root.maxBytes(), root.minBytes(), function (url) {
+    /// Fetches `entry` and puts it on screen, or moves on to the next candidate.
+    function tryEntry(entry, op) {
+        if (entry.id === root.prefetchingId) {
+            root.prefetchWaiter = function () {
                 if (op !== root.operationId) {
                     return;
                 }
-                if (!url) {
-                    root.reject(entry, false);
+                if (root.isRejected(entry)) {
                     root.tryNextCandidate(op);
-                    return;
+                } else {
+                    root.tryEntry(entry, op);
                 }
-                root.applyImage(entry, url, url);
+            };
+            return;
+        }
+        root.fetchEntry(entry, entry.candidates, () => op === root.operationId, function (result) {
+            if (!result.path) {
+                root.reject(entry, result.permanent);
+                root.tryNextCandidate(op);
+                return;
+            }
+            root.applyImage(entry, result.path, result.url);
+            if (result.downloaded) {
+                root.pruneCache(root.cachedFileName(result.path));
+            }
+        });
+    }
+
+    /**
+     * Gets a usable variant of `entry` into the cache, unless one is there, and
+     * calls done({ path, url, downloaded }), or done({ permanent }) when there
+     * is none. Gives up silently once alive() is false.
+     */
+    function fetchEntry(entry, candidates, alive, done) {
+        if (candidates.length === 0) {
+            done({ permanent: true });
+            return;
+        }
+        if (!shell.isAvailable()) {
+            // Pure-QML fallback (no plasma5support): probe candidates with
+            // XMLHttpRequest HEAD and stream the best fitting variant directly.
+            Sources.probeCandidates(candidates, root.maxBytes(), root.minBytes(), function (url) {
+                if (alive()) {
+                    done(url ? { path: url, url: url, downloaded: false } : { permanent: false });
+                }
             });
             return;
         }
 
-        shell.run(Commands.resolveCommand(shell.quote, Sources.UA, remaining, root.maxBytes(),
+        shell.run(Commands.resolveCommand(shell.quote, Sources.UA, candidates, root.maxBytes(),
                                           root.minBytes(), root.cacheDir, entry.id,
                                           root.sizeFloor()),
                   function (result) {
-            if (op !== root.operationId) {
+            if (!alive()) {
                 return;
             }
             if (result.code !== 0 || result.stdout.trim().length === 0) {
                 // 1: the server answered and no variant will do.
-                root.reject(entry, result.code === 1);
-                root.tryNextCandidate(op);
+                done({ permanent: result.code === 1 });
                 return;
             }
             const resolved = Commands.probeResultUrl(result.stdout);
             if (Commands.resolvedFromCache(result.stdout)) {
-                root.applyImage(entry, resolved, root.variantMatching(entry, resolved));
+                done({ path: resolved, url: root.variantMatching(entry, resolved), downloaded: false });
                 return;
             }
-            root.download(entry, resolved, remaining, op);
+            root.download(entry, resolved, candidates, alive, done);
         });
     }
 
@@ -730,43 +772,112 @@ WallpaperItem {
             Commands.cacheFileName(entry.id, candidate) === fileName) || entry.candidates[0];
     }
 
-    function download(entry, url, candidates, op) {
-        if (op !== root.operationId) {
-            return;
-        }
+    function download(entry, url, candidates, alive, done) {
         const destination = root.cacheDir + "/" + Commands.cacheFileName(entry.id, url);
         const command = Commands.downloadCommand(shell.quote, Sources.UA, root.cacheDir,
                                                  url, destination, root.maxBytes(),
                                                  root.sizeFloor(), root.minBytes());
 
         shell.run(command, function (result) {
-            if (op !== root.operationId) {
-                return;
-            }
-            if (result.code === 4) {
-                // Smaller than the screen needs, measured. Every size a source
-                // states was checked before the download, so this is a picture
-                // whose size was not stated — an original, which the other
-                // variants are cut from: none of them would be sharper, only
-                // enlarged by the source instead.
-                root.reject(entry, true);
-                root.tryNextCandidate(op);
+            if (!alive()) {
                 return;
             }
             if (result.code === 3) {
                 // Only knowable after the fact for on-the-fly renditions: the
                 // variant blew the budget, so retry with the smaller ones.
-                root.tryEntry(entry, candidates.filter(candidate => candidate !== url), op);
+                root.fetchEntry(entry, candidates.filter(candidate => candidate !== url), alive, done);
+                return;
+            }
+            if (result.code === 4) {
+                // Wrong size or shape for the screen, measured. Every size a
+                // source states was checked before the download, so this is a
+                // picture whose size was not stated — an original, which the
+                // other variants are cut from: none of them would do better.
+                done({ permanent: true });
                 return;
             }
             if (result.code !== 0) {
                 console.warn("WebbScreen: download failed for", url, result.stderr);
-                root.reject(entry, false);
-                root.tryNextCandidate(op);
+                done({ permanent: false });
                 return;
             }
-            root.applyImage(entry, destination, url);
-            root.pruneCache(Commands.cacheFileName(entry.id, url));
+            done({ path: destination, url: url, downloaded: true });
+        });
+    }
+
+    /* ------------------------------------------------------------ prefetching */
+
+    function cancelPrefetch() {
+        root.prefetchOp++;
+        root.prefetchedId = "";
+        root.prefetchingId = "";
+        root.prefetchWaiter = null;
+    }
+
+    /// The entry the next switch will ask for, undefined when a new cycle would
+    /// have to start first.
+    function upcoming() {
+        const seen = root.configuration.SeenIds || [];
+        const unseen = root.pool.filter(entry => !root.isRejected(entry) && seen.indexOf(entry.id) === -1
+                                                 && entry.id !== root.configuration.CurrentId);
+        return unseen.find(entry => entry.id === root.prefetchedId)
+            || unseen[root.configuration.Selection === 1 ? Math.floor(Math.random() * unseen.length) : 0];
+    }
+
+    /**
+     * Downloads the next image in the background. Not while waiting for new
+     * releases, where nobody knows what comes next, nor on a metered connection.
+     */
+    function prefetchNext(attempts) {
+        if (root.busy || root.prefetchingId.length > 0 || !shell.isAvailable()
+                || root.configuration.UpdateMode === 1) {
+            return;
+        }
+        const entry = root.upcoming();
+        if (!entry || entry.id === root.prefetchedId) {
+            return;
+        }
+        const op = ++root.prefetchOp;
+        const alive = () => op === root.prefetchOp;
+        root.prefetchedId = "";
+        root.prefetchingId = entry.id;
+
+        function settle(result) {
+            root.prefetchingId = "";
+            if (result.path) {
+                root.prefetchedId = entry.id;
+                if (result.downloaded) {
+                    root.pruneCache(root.cachedFileName(root.configuration.CurrentImagePath));
+                }
+            } else if (!result.skipped) {
+                root.reject(entry, result.permanent);
+            }
+            const waiter = root.prefetchWaiter;
+            root.prefetchWaiter = null;
+            if (waiter) {
+                waiter();
+            } else if (!result.path && !result.skipped && attempts > 1) {
+                root.prefetchNext(attempts - 1);
+            }
+        }
+
+        function fetch() {
+            root.fetchEntry(entry, entry.candidates, alive, settle);
+        }
+
+        if (!root.configuration.SkipOnMetered) {
+            fetch();
+            return;
+        }
+        shell.run(Commands.meteredCheckCommand(), function (result) {
+            if (!alive()) {
+                return;
+            }
+            if (result.code === 0) {
+                settle({ skipped: true });
+            } else {
+                fetch();
+            }
         });
     }
 
@@ -795,6 +906,7 @@ WallpaperItem {
         root.setStatus(root.sourceErrors);
         root.busy = false;
         root.restartRotation();
+        prefetchTimer.restart();
     }
 
     function pruneCache(keepFileName) {
@@ -890,8 +1002,6 @@ WallpaperItem {
         anchors.fill: parent
         active: root.configuration.Blur
                 && root.imageFillMode !== Image.PreserveAspectCrop
-                && root.imageFillMode !== Image.Stretch
-                && root.imageFillMode !== Image.Tile
 
         sourceComponent: Item {
             Image {
@@ -985,6 +1095,13 @@ WallpaperItem {
                 return;
             }
             root.lastFailedPath = "";
+            root.caption = {
+                title: root.configuration.CurrentTitle,
+                instrument: root.configuration.CurrentInstrument,
+                description: root.configuration.CurrentDescription,
+                credit: root.configuration.CurrentCredit,
+                sourceName: root.configuration.CurrentSourceName
+            };
             imageView.pendingImage.statusChanged.disconnect(imageView.replaceWhenLoaded);
             imageView.replace(imageView.pendingImage, {},
                               imageView.skipAnimation ? QQC2.StackView.Immediate : QQC2.StackView.Transition);
@@ -1027,17 +1144,33 @@ WallpaperItem {
         height: root.availableArea.height
         visible: root.configuration.ShowInfoOverlay && title.length > 0
         corner: root.configuration.InfoOverlayCorner
-        title: root.configuration.CurrentTitle
-        instrument: root.configuration.ShowInfoInstrument ? root.configuration.CurrentInstrument : ""
-        description: root.configuration.ShowInfoDescription ? root.configuration.CurrentDescription : ""
-        credit: root.configuration.CurrentCredit
-        sourceName: root.configuration.CurrentSourceName
+        title: root.caption.title
+        instrument: root.configuration.ShowInfoDescription ? root.caption.instrument : ""
+        description: root.configuration.ShowInfoDescription ? root.caption.description : ""
+        credit: root.caption.credit
+        sourceName: root.caption.sourceName
     }
 
     /* ------------------------------------------------------------ wiring */
 
     Shell {
         id: shell
+    }
+
+    // Plasma keeps what a wallpaper writes to its configuration in memory only,
+    // until asked to save it. Without this a restart goes back to the picture
+    // and the history of days ago.
+    Connections {
+        target: root.configuration
+        function onValueChanged() {
+            saveTimer.restart();
+        }
+    }
+
+    Timer {
+        id: saveTimer
+        interval: 1000 // one write for all the values a switch changes
+        onTriggered: root.configuration.writeConfig()
     }
 
     Timer {
@@ -1083,6 +1216,14 @@ WallpaperItem {
         onTriggered: root.advance(false)
     }
 
+    /// Leaves the new picture time to be decoded and faded in first.
+    Timer {
+        id: prefetchTimer
+        interval: 3000
+        repeat: false
+        onTriggered: root.prefetchNext(3)
+    }
+
     /// Pruning drops pins that look abandoned; this keeps the one of an image
     /// that stays on screen for weeks (manual mode, rare releases) current.
     Timer {
@@ -1125,19 +1266,17 @@ WallpaperItem {
         function onSourceNasaScienceChanged() { root.resetPool(); }
         function onSourceNasaRomanChanged() { root.resetPool(); }
         function onSourceNasaHubbleChanged() { root.resetPool(); }
-        function onNasaPagesChanged() { root.resetPool(); }
         function onSourceEsaChanged() { root.resetPool(); }
-        function onSourceJwstApiChanged() { root.resetPool(); }
-        function onJwstApiKeyChanged() { root.resetPool(); }
-        function onMaxDownloadMegabytesChanged() { root.resetPool(); }
-        function onSkipLowResolutionChanged() { root.resetPool(); }
         function onMatchScreenResolutionChanged() { root.resetPool(); }
         // The size floor depends on whether the picture has to fill the screen.
         function onFillModeChanged() { root.resetPool(); }
         function onPhotographsOnlyChanged() { root.resetPool(); }
         function onUpdateModeChanged() { root.rescheduleTimer(); }
         function onUpdateIntervalSecondsChanged() { root.rescheduleTimer(); }
-        function onCheckIntervalMinutesChanged() { root.rescheduleTimer(); }
+        function onSelectionChanged() {
+            root.cancelPrefetch();
+            prefetchTimer.restart();
+        }
         function onRefreshRequestedChanged() {
             if (root.configuration.RefreshRequested > 0) {
                 root.resetPool();

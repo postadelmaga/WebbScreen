@@ -108,14 +108,40 @@ test("nasaScienceCandidates caps dynamic renditions at 5000px and considers dire
         width: 8000,
         height: 4500
     };
-    const cfg4k = { targetWidth: 3840, targetHeight: 2160, fillsScreen: true, skipLowResolution: true, matchScreen: false };
+    const cfg4k = { targetWidth: 3840, targetHeight: 2160, fillsScreen: true, matchScreen: false };
     const urls4k = s.nasaScienceCandidates(master, 25 * 1024 * 1024, cfg4k);
     assert.ok(urls4k.every(u => !/w=8000/.test(u)), "dynamicimage width must never exceed 5000");
     assert.ok(urls4k[0].includes("?w=5000&fit=clip"), "expected 5000px dynamic rendition first within 25MB budget");
 
-    const cfg6k = { targetWidth: 6016, targetHeight: 3384, fillsScreen: true, skipLowResolution: true, matchScreen: false };
+    const cfg6k = { targetWidth: 6016, targetHeight: 3384, fillsScreen: true, matchScreen: false };
     const urls6k = s.nasaScienceCandidates(master, 100 * 1024 * 1024, cfg6k);
     assert.equal(urls6k[0], master.url, "5K+ screen should fall back to direct /content/dam/ master");
+});
+
+test("nasaScienceCandidates prefers an original within budget to a rendition of it", () => {
+    const s = loadSources();
+    const MB = 1024 * 1024;
+    const cfg = { targetWidth: 1920, targetHeight: 1080, fillsScreen: true, matchScreen: false };
+    const master = (size, extra) => ({ url: "https://assets.science.nasa.gov/content/dam/a.jpg",
+                                       width: 4254, height: 4000, size: size, ...extra });
+    const first = (m, c) => s.nasaScienceCandidates(m, 25 * MB, c || cfg)[0];
+    assert.equal(first(master(14 * MB)), master().url);
+    assert.match(first(master(30 * MB)), /dynamicimage/);
+    assert.match(first(master(14 * MB, { url: "https://x/content/dam/a.tif" })), /dynamicimage/);
+    assert.match(first(master(20 * MB, { width: 12000, height: 9000 })), /dynamicimage/, "too big for Qt to decode");
+    const saving = { ...cfg, matchScreen: true };
+    assert.match(first(master(14 * MB), saving), /w=1920/);
+    assert.equal(first(master(3 * MB), saving), master().url);
+});
+
+test("pictures too tall or too wide to fill the screen are left out", () => {
+    const s = loadSources();
+    const cats = { url: "https://x/content/dam/cats.jpg", width: 4254, height: 11159, size: 14254942 };
+    const cfg = { targetWidth: 1920, targetHeight: 1080, fillsScreen: true };
+    assert.equal(s.nasaScienceCandidates(cats, 25e6, cfg).length, 0);
+    assert.ok(s.nasaScienceCandidates(cats, 25e6, { ...cfg, fillsScreen: false }).length > 0);
+    assert.equal(s.croppedTooFar(3000, 4000, cfg), false);
+    assert.equal(s.croppedTooFar(12000, 2000, cfg), true);
 });
 
 test("esa() excludes items in ESA's category/graphics feed when photographsOnly is true", async () => {
@@ -150,7 +176,7 @@ test("esa() excludes items in ESA's category/graphics feed when photographsOnly 
     };
 
     const s1 = loadSources(responder);
-    const list1 = await new Promise(resolve => s1.esa({ photographsOnly: true, skipLowResolution: false }, (l, e) => {
+    const list1 = await new Promise(resolve => s1.esa({ photographsOnly: true }, (l, e) => {
         assert.equal(e, null);
         resolve(l);
     }));
@@ -159,7 +185,7 @@ test("esa() excludes items in ESA's category/graphics feed when photographsOnly 
     assert.equal(s1._requests.length, 2);
 
     const s2 = loadSources(responder);
-    const list2 = await new Promise(resolve => s2.esa({ photographsOnly: false, skipLowResolution: false }, (l, e) => {
+    const list2 = await new Promise(resolve => s2.esa({ photographsOnly: false }, (l, e) => {
         assert.equal(e, null);
         resolve(l);
     }));
@@ -195,7 +221,6 @@ test("fetchNasaScience paginates only when page 1 is full and tolerates extra-pa
     const entries = await new Promise(resolve => s.nasascience({
         photographsOnly: true,
         nasaPages: 3,
-        skipLowResolution: false,
         maxBytes: 25 * 1024 * 1024
     }, (l, e) => {
         assert.equal(e, null);
@@ -209,8 +234,7 @@ test("fetchNasaScience paginates only when page 1 is full and tolerates extra-pa
     const sSmall = loadSources(() => ({ status: 200, body: JSON.stringify([makeItem(1), makeItem(2)]) }));
     const smallEntries = await new Promise(resolve => sSmall.nasaroman({
         photographsOnly: true,
-        nasaPages: 3,
-        skipLowResolution: false
+        nasaPages: 3
     }, (l, e) => {
         assert.equal(e, null);
         resolve(l);
@@ -250,8 +274,7 @@ test("fetchAll preserves instrument metadata, deduplicates joint releases, and k
     const { entries, errors } = await new Promise(resolve => s.fetchAll({
         enabledSources: ["nasascience", "esa"],
         photographsOnly: true,
-        nasaPages: 1,
-        skipLowResolution: false
+        nasaPages: 1
     }, (entries, errors) => resolve({ entries, errors })));
 
     assert.deepEqual(Array.from(errors), []);

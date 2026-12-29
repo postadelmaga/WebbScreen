@@ -73,8 +73,6 @@ var NASA_SCIENCE_MAX_PAGES = 5;
 var NASA_SCIENCE_MAX_WIDTH = 5000;
 var NASA_SCIENCE_WIDTHS = [3840, 2560, 1920, 1440];
 
-var JWST_API = "https://api.jwstapi.com/all/type/jpg";
-
 // Not every release is a photograph. Three vocabularies, each matched against
 // the text it suits, because the same word carries a different weight
 // depending on where it appears:
@@ -423,11 +421,25 @@ function widthNeeded(aspect, cfg) {
     return cfg.fillsScreen ? Math.max(width, forHeight) : Math.min(width, forHeight);
 }
 
-/// Drops the variants too small for the screen, unless that floor is off.
-function largeEnoughOnly(variants, cfg) {
-    if (!cfg.skipLowResolution) {
-        return variants.slice();
+/// The least of a picture that has to stay visible once it is cropped to fill
+/// the screen: 1/MAX_CROP of it. Commands.largeEnoughFunction() applies the same
+/// limit to the downloaded file.
+var MAX_CROP = 3;
+
+/// True for a picture so tall or so wide that filling the screen with it would
+/// show less than a third: a 4254x11159 mosaic keeps a fifth on a 16:9 screen.
+/// Modes that fit the picture inside the screen show all of it regardless.
+function croppedTooFar(width, height, cfg) {
+    if (!cfg.fillsScreen || !cfg.targetWidth || !cfg.targetHeight || !(width > 0) || !(height > 0)) {
+        return false;
     }
+    const across = width * cfg.targetHeight;
+    const down = height * cfg.targetWidth;
+    return across * MAX_CROP < down || down * MAX_CROP < across;
+}
+
+/// Drops the variants too small for the screen.
+function largeEnoughOnly(variants, cfg) {
     return variants.filter(function (v) { return largeEnough(v.width, v.height, cfg); });
 }
 
@@ -439,8 +451,8 @@ function largeEnoughOnly(variants, cfg) {
  * which is also what "Save a Copy to Pictures" then hands you. With
  * `cfg.matchScreen` the order starts instead at the smallest variant that is
  * still large enough — the wallpaper is drawn at screen resolution either way
- * (the Image's sourceSize decodes no more than that), so this trades nothing
- * visible for a fraction of the bytes and the decode time.
+ * (the Image's sourceSize decodes no more than that), so this trades little
+ * for a fraction of the bytes and the decode time.
  */
 function chooseVariants(variants, cfg) {
     const usable = largeEnoughOnly(variants, cfg);
@@ -707,13 +719,24 @@ function nasaScienceMaster(downloads) {
     })[0] || null;
 }
 
+// Qt refuses to decode an image that takes more than 256 MB, at 4 bytes a pixel.
+var MAX_DECODED_PIXELS = 60e6;
+// Up to this size the original is worth its bytes even when saving data.
+var SMALL_ORIGINAL_BYTES = 6 * 1024 * 1024;
+
 function nasaScienceCandidates(master, budget, cfg) {
+    if (croppedTooFar(master.width, master.height, cfg)) {
+        return [];
+    }
     // The rendition service serves the same path, and turns the TIFF masters
     // into JPEG on the way. It rejects widths above NASA_SCIENCE_MAX_WIDTH by
-    // silently returning a 1280 px thumbnail, so dynamic renditions are capped
-    // there; for wider non-TIFF masters the direct /content/dam/ file (which
-    // does report Content-Length on HEAD) is considered if it fits the budget
-    // or if a 5K+ screen needs more than 5000 px.
+    // silently returning a 1280 px thumbnail, so renditions are capped there.
+    //
+    // It also cannot be trusted below that: some renditions are a small proxy
+    // enlarged to the width asked for (the Cat's Head Nebula comes back as
+    // 4254x11181 pixels of a picture about 487 wide). Nothing in the answer
+    // says so, and measuring the pixels does not reveal it, so the original
+    // goes first whenever its stated size fits the budget.
     const masterUrl = httpsify(master.url);
     const base = masterUrl.replace("/content/dam/", "/dynamicimage/assets/");
     const nativeWidth = master.width;
@@ -733,7 +756,7 @@ function nasaScienceCandidates(master, budget, cfg) {
             return w > 0 && w <= maxDynamicWidth && all.indexOf(w) === index;
         })
         .sort(function (a, b) { return b - a; });
-    let variants = widths.map(function (w) {
+    const renditions = largeEnoughOnly(widths.map(function (w) {
         const height = Math.round(w * aspect);
         return {
             url: base + "?w=" + w + "&fit=clip",
@@ -741,81 +764,26 @@ function nasaScienceCandidates(master, budget, cfg) {
             height: height,
             bytes: w * height * bytesPerPixel
         };
-    });
+    }), cfg);
+    const affordable = renditions.filter(function (v) { return v.bytes <= budget; });
+    const chosen = affordable.length > 0 ? affordable : renditions.slice(-1);
+    const urls = chooseVariants(chosen, cfg).map(function (v) { return v.url; });
 
-    if (nativeWidth > NASA_SCIENCE_MAX_WIDTH && !isTiff) {
-        // Direct /content/dam/ JPEGs are saved near quality 100 (~0.8 B/px vs
-        // ~0.1–0.25 from dynamicimage), so skip probing masters likely above
-        // budget unless the screen needs more than 5000 px.
-        const masterBytes = nativeWidth * master.height * (isPng ? 1.6 : 0.8);
-        const dynamicTooSmall = cfg.skipLowResolution
-            && !largeEnough(maxDynamicWidth, Math.round(maxDynamicWidth * aspect), cfg);
-        if (dynamicTooSmall || (!cfg.matchScreen && masterBytes <= budget)) {
-            variants.unshift({
-                url: masterUrl,
-                width: nativeWidth,
-                height: master.height,
-                bytes: masterBytes
-            });
-        }
+    // Not every Qt install can read a TIFF, and the rendition is a JPEG.
+    if (isTiff || !largeEnough(nativeWidth, master.height, cfg)) {
+        return urls;
     }
-
-    variants = largeEnoughOnly(variants, cfg);
-    if (variants.length === 0) {
-        return []; // the release itself is smaller than the screen
+    if (renditions.length === 0) {
+        return [masterUrl]; // a 5K+ screen needs more than the service renders
     }
-    const affordable = variants.filter(function (v) { return v.bytes <= budget; });
-    const chosen = affordable.length > 0 ? affordable : [variants[variants.length - 1]];
-
-    return chooseVariants(chosen, cfg).map(function (v) { return v.url; });
-}
-
-/* ------------------------------------------------------------------ jwstapi.com */
-
-function jwstapi(cfg, done) {
-    const key = String(cfg.jwstApiKey || "").trim();
-    if (!key) {
-        done([], "jwstapi: no API key configured");
-        return;
+    if (nativeWidth * master.height > MAX_DECODED_PIXELS) {
+        return urls;
     }
-    httpGet(JWST_API + "?perPage=50&page=1", { "X-API-KEY": key }, function (err, text) {
-        if (err) {
-            done([], err);
-            return;
-        }
-        let payload;
-        try {
-            payload = JSON.parse(text);
-        } catch (e) {
-            done([], "jwstapi: malformed JSON");
-            return;
-        }
-        const body = payload && Array.isArray(payload.body) ? payload.body : null;
-        if (!body) {
-            done([], "jwstapi: unexpected payload");
-            return;
-        }
-        const list = [];
-        body.forEach(function (item) {
-            if (!item.location) {
-                return;
-            }
-            const details = item.details || {};
-            const label = details.description || details.mission || item.observation_id || item.id;
-            list.push({
-                id: "jwstapi:" + (item.id || item.observation_id || item.location),
-                source: "jwstapi",
-                sourceName: "jwstapi.com (MAST)",
-                title: stripHtml(label),
-                description: stripHtml(details.suffix ? ("Suffix " + details.suffix) : "", DESCRIPTION_LENGTH),
-                credit: "NASA/STScI — MAST",
-                infoUrl: item.location,
-                date: parseDate(details.date || item.date),
-                candidates: [httpsify(item.location)]
-            });
-        });
-        done(list, null);
-    });
+    // Direct JPEGs are saved near quality 100, about 0.8 bytes per pixel.
+    const masterBytes = master.size > 0
+        ? master.size : nativeWidth * master.height * (isPng ? 1.6 : 0.8);
+    const ceiling = cfg.matchScreen ? Math.min(budget, SMALL_ORIGINAL_BYTES) : budget;
+    return masterBytes <= ceiling ? [masterUrl].concat(urls) : urls;
 }
 
 /* ------------------------------------------------------------------ orchestration */
@@ -828,8 +796,7 @@ var PROVIDERS = {
     nasascience: nasascience,
     nasaroman: nasaroman,
     nasahubble: nasahubble,
-    esa: esa,
-    jwstapi: jwstapi
+    esa: esa
 };
 
 /**

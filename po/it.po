@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Webb Screen\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 08:25+0100\n"
+"POT-Creation-Date: 2026-12-29 21:14+0100\n"
 "PO-Revision-Date: 2026-12-22 08:50+0100\n"
 "Last-Translator: postadelmaga\n"
 "Language-Team: Italian\n"
@@ -16,39 +16,35 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: package/contents/ui/config.qml:45
+#: package/contents/ui/config.qml:43
 msgid "Never"
 msgstr "Mai"
 
-#: package/contents/ui/config.qml:80
+#: package/contents/ui/config.qml:106
 msgid "%1 B"
 msgstr "%1 B"
 
-#: package/contents/ui/config.qml:83
+#: package/contents/ui/config.qml:109
 msgid "%1 KB"
 msgstr "%1 KB"
 
-#: package/contents/ui/config.qml:85 package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:111
 msgid "%1 MB"
 msgstr "%1 MB"
 
-#: package/contents/ui/config.qml:138
+#: package/contents/ui/config.qml:157
 msgid "Last error: %1"
 msgstr "Ultimo errore: %1"
 
-#: package/contents/ui/config.qml:145
-msgid "Image sources"
-msgstr "Sorgenti immagini"
+#: package/contents/ui/config.qml:164
+msgid "Images"
+msgstr "Immagini"
 
-#: package/contents/ui/config.qml:149
-msgid "Use:"
-msgstr "Usa:"
+#: package/contents/ui/config.qml:168
+msgid "Sources:"
+msgstr "Sorgenti:"
 
-#: package/contents/ui/config.qml:154
-msgid "NASA Science — Webb releases (science.nasa.gov)"
-msgstr "NASA Science — pubblicazioni Webb (science.nasa.gov)"
-
-#: package/contents/ui/config.qml:159
+#: package/contents/ui/config.qml:181
 msgid ""
 "STScI's webbtelescope.org has been retired and now redirects here. Every "
 "picture of every Webb release, each at its native resolution — the main "
@@ -58,23 +54,7 @@ msgstr ""
 "Ogni immagine di ogni pubblicazione Webb, alla risoluzione nativa — la "
 "sorgente principale."
 
-#: package/contents/ui/config.qml:168
-msgid "NASA Science — Roman releases (science.nasa.gov)"
-msgstr "NASA Science — pubblicazioni Roman (science.nasa.gov)"
-
-#: package/contents/ui/config.qml:173
-msgid ""
-"Official wide-field science imagery from the Nancy Grace Roman Space "
-"Telescope on science.nasa.gov (STScI)."
-msgstr ""
-"Immagini scientifiche ufficiali a grande campo del telescopio spaziale Nancy "
-"Grace Roman su science.nasa.gov (STScI)."
-
-#: package/contents/ui/config.qml:182
-msgid "NASA Science — Hubble releases (science.nasa.gov)"
-msgstr "NASA Science — pubblicazioni Hubble (science.nasa.gov)"
-
-#: package/contents/ui/config.qml:187
+#: package/contents/ui/config.qml:190
 msgid ""
 "Official science imagery from the Hubble Space Telescope on science.nasa.gov "
 "(STScI)."
@@ -82,11 +62,19 @@ msgstr ""
 "Immagini scientifiche ufficiali del telescopio spaziale Hubble su "
 "science.nasa.gov (STScI)."
 
-#: package/contents/ui/config.qml:196
-msgid "ESA/Webb gallery (esawebb.org)"
-msgstr "Galleria ESA/Webb (esawebb.org)"
+#: package/contents/ui/config.qml:199
+msgid ""
+"Official wide-field science imagery from the Nancy Grace Roman Space "
+"Telescope on science.nasa.gov (STScI)."
+msgstr ""
+"Immagini scientifiche ufficiali a grande campo del telescopio spaziale Nancy "
+"Grace Roman su science.nasa.gov (STScI)."
 
-#: package/contents/ui/config.qml:201
+#: package/contents/ui/config.qml:205
+msgid "ESA Picture of the Month"
+msgstr "Immagine del mese ESA"
+
+#: package/contents/ui/config.qml:208
 msgid ""
 "Carries the same joint releases as NASA — duplicates are merged — plus ESA's "
 "own Picture of the Month, which only appears here."
@@ -94,224 +82,19 @@ msgstr ""
 "Include le stesse pubblicazioni congiunte della NASA — i duplicati vengono "
 "unificati — più la Picture of the Month di ESA, disponibile solo qui."
 
-#: package/contents/ui/config.qml:207
-msgid "jwstapi.com (raw MAST previews)"
-msgstr "jwstapi.com (anteprime grezze MAST)"
-
-#: package/contents/ui/config.qml:213
-msgid "jwstapi.com key:"
-msgstr "Chiave jwstapi.com:"
-
-#: package/contents/ui/config.qml:215
-msgid "Required for that source"
-msgstr "Richiesta per questa sorgente"
-
-#: package/contents/ui/config.qml:219
-msgid "NASA archive depth:"
-msgstr "Profondità archivio NASA:"
-
-#: package/contents/ui/config.qml:226
-msgid "%1 page (up to %2 items)"
-msgid_plural "%1 pages (up to %2 items)"
-msgstr[0] "%1 pagina (fino a %2 elementi)"
-msgstr[1] "%1 pagine (fino a %2 elementi)"
-
-#: package/contents/ui/config.qml:232
-msgid ""
-"How many 100-item pages to fetch from each NASA Science source (Webb, Roman, "
-"Hubble). Higher values give a larger rotation pool with more variety."
-msgstr ""
-"Quante pagine da 100 elementi scaricare da ciascuna sorgente NASA Science "
-"(Webb, Roman, Hubble). Valori più alti offrono un catalogo più ampio e "
-"maggiore varietà nella rotazione."
-
-#: package/contents/ui/config.qml:241
+#: package/contents/ui/config.qml:216
 msgid "Enable at least one image source to fetch new wallpapers."
 msgstr "Attiva almeno una sorgente immagini per scaricare nuovi sfondi."
 
-#: package/contents/ui/config.qml:248
-msgid "When to change wallpaper"
-msgstr "Quando cambiare sfondo"
-
-#: package/contents/ui/config.qml:253
-msgid "Mode:"
-msgstr "Modalità:"
-
-#: package/contents/ui/config.qml:257
-msgid "Rotate on a schedule"
-msgstr "Ruota a intervalli regolari"
-
-#: package/contents/ui/config.qml:258
-msgid "Only when a new image is published"
-msgstr "Solo quando viene pubblicata una nuova immagine"
-
-#: package/contents/ui/config.qml:259
-msgid "Manually, from the desktop menu"
-msgstr "Manualmente, dal menu del desktop"
-
-#: package/contents/ui/config.qml:266
-msgid "Change every:"
-msgstr "Cambia ogni:"
-
-#: package/contents/ui/config.qml:275
-msgctxt "@item:inlistbox Very short interval, for trying the wallpaper out"
-msgid "5 seconds (for testing)"
-msgstr "5 secondi (per prova)"
-
-#: package/contents/ui/config.qml:276
-msgid "30 seconds"
-msgstr "30 secondi"
-
-#: package/contents/ui/config.qml:277
-msgid "1 minute"
-msgstr "1 minuto"
-
-#: package/contents/ui/config.qml:278
-msgid "5 minutes"
-msgstr "5 minuti"
-
-#: package/contents/ui/config.qml:279
-msgid "15 minutes"
-msgstr "15 minuti"
-
-#: package/contents/ui/config.qml:280 package/contents/ui/config.qml:313
-msgid "30 minutes"
-msgstr "30 minuti"
-
-#: package/contents/ui/config.qml:281 package/contents/ui/config.qml:314
-msgid "1 hour"
-msgstr "1 ora"
-
-#: package/contents/ui/config.qml:282 package/contents/ui/config.qml:315
-msgid "3 hours"
-msgstr "3 ore"
-
-#: package/contents/ui/config.qml:283 package/contents/ui/config.qml:316
-msgid "6 hours"
-msgstr "6 ore"
-
-#: package/contents/ui/config.qml:284
-msgid "12 hours"
-msgstr "12 ore"
-
-#: package/contents/ui/config.qml:285 package/contents/ui/config.qml:317
-msgid "1 day"
-msgstr "1 giorno"
-
-#: package/contents/ui/config.qml:286
-msgid "1 week"
-msgstr "1 settimana"
-
-#: package/contents/ui/config.qml:294
-msgid ""
-"Rotating moves through the images already fetched, so a short interval costs "
-"one download per change and does not re-query the sources. They are polled "
-"separately, on the interval below. You can also advance by hand at any time: "
-"right click the desktop and pick “Next Wallpaper Image”."
-msgstr ""
-"La rotazione scorre tra le immagini già elencate, quindi un intervallo breve "
-"comporta un solo download per cambio e non interroga di nuovo le sorgenti, "
-"che vengono controllate separatamente con l'intervallo qui sotto. Puoi "
-"avanzare manualmente in qualsiasi momento: clic destro sul desktop e scegli "
-"«Immagine di sfondo successiva»."
-
-#: package/contents/ui/config.qml:300
-msgid "New releases:"
-msgstr "Nuove pubblicazioni:"
-
-#: package/contents/ui/config.qml:301
-msgid "Switch as soon as a source publishes a new image"
-msgstr "Cambia sfondo appena una sorgente pubblica una nuova immagine"
-
-#: package/contents/ui/config.qml:308
-msgid "Check for new images every:"
-msgstr "Controlla nuove immagini ogni:"
-
-#: package/contents/ui/config.qml:325
-msgid "Pick:"
-msgstr "Scelta:"
-
-#: package/contents/ui/config.qml:329
-msgid "Most recent image not shown yet"
-msgstr "Immagine più recente non ancora mostrata"
-
-#: package/contents/ui/config.qml:330
-msgid "A random image"
-msgstr "Un'immagine casuale"
-
-#: package/contents/ui/config.qml:331
-msgid "Always the most recent image"
-msgstr "Sempre l'immagine più recente"
-
-#: package/contents/ui/config.qml:341
-msgid "Downloads"
-msgstr "Download"
-
-#: package/contents/ui/config.qml:345
-msgid "Largest variant to download:"
-msgstr "Dimensione massima variante:"
-
-#: package/contents/ui/config.qml:359
-msgid ""
-"A ceiling, not a target: no variant larger than this is ever fetched. What "
-"normally decides the size is the screen — see below."
-msgstr ""
-"È un limite massimo, non un obiettivo: non viene mai scaricata una variante "
-"più grande di questo valore. Di norma la dimensione è decisa dallo schermo — "
-"vedi sotto."
-
-#: package/contents/ui/config.qml:364
-msgid "Quality:"
-msgstr "Qualità:"
-
-#: package/contents/ui/config.qml:369
-msgid "Only use images at least as large as the screen"
-msgstr "Usa solo immagini grandi almeno quanto lo schermo"
-
-#: package/contents/ui/config.qml:374
-msgid ""
-"Keeps pictures from being enlarged. With “Scaled and cropped” or “Scaled” a "
-"picture must be both as wide and as tall as your screen in physical pixels; "
-"with the other positionings, reaching either edge is enough. Sizes the "
-"sources state are checked before downloading, and every downloaded file is "
-"measured as well. Turning this off lets small images through, upscaled."
-msgstr ""
-"Evita che le immagini vengano ingrandite. Con «Scalato e ritagliato» o "
-"«Scalato» l'immagine deve essere sia larga sia alta almeno quanto lo schermo "
-"in pixel fisici; con gli altri posizionamenti basta raggiungere un lato. Le "
-"dimensioni dichiarate dalle sorgenti sono verificate prima del download e "
-"ogni file scaricato viene misurato. Disattivando l'opzione vengono accettate "
-"anche immagini più piccole, ingrandite."
-
-#: package/contents/ui/config.qml:383
-msgid "Download no more than the screen can show"
-msgstr "Non scaricare più pixel di quelli mostrabili dallo schermo"
-
-#: package/contents/ui/config.qml:388
-msgid ""
-"Off by default: the largest variant within the budget is downloaded, which "
-"is also the file “Save a Copy to Pictures” hands you. Turning this on asks "
-"each source for the smallest size that still covers your screen — on a 1920-"
-"wide screen a typical release is then 5 MB instead of 22 MB and takes a "
-"third of the CPU to decode. The wallpaper itself looks the same either way, "
-"since it is drawn at screen resolution regardless."
-msgstr ""
-"Disattivata per impostazione predefinita: viene scaricata la variante più "
-"grande entro il limite, che è anche il file salvato con «Salva una copia in "
-"Immagini». Attivandola viene richiesta la dimensione minima che copre lo "
-"schermo — su uno schermo largo 1920 px un'immagine tipica pesa 5 MB invece "
-"di 22 MB e usa un terzo della CPU per la decodifica, con lo stesso risultato "
-"visivo sullo sfondo."
-
-#: package/contents/ui/config.qml:393
+#: package/contents/ui/config.qml:220
 msgid "Subjects:"
 msgstr "Soggetti:"
 
-#: package/contents/ui/config.qml:398
+#: package/contents/ui/config.qml:225
 msgid "Only real photographs"
 msgstr "Solo fotografie reali"
 
-#: package/contents/ui/config.qml:403
+#: package/contents/ui/config.qml:230
 msgid ""
 "Leaves out artist concepts, illustrations, infographics, graphics, diagrams, "
 "spectra, compass and annotated versions, side-by-side comparisons and the "
@@ -326,15 +109,251 @@ msgstr ""
 "science.nasa.gov classifica direttamente ogni immagine; per ESA vengono "
 "controllati il feed della categoria Graphics oltre a titoli e didascalie."
 
-#: package/contents/ui/config.qml:408
+#: package/contents/ui/config.qml:235
+msgid "Quality:"
+msgstr "Qualità:"
+
+#: package/contents/ui/config.qml:244
+msgid "Best"
+msgstr "Massima"
+
+#: package/contents/ui/config.qml:245
+msgid "Save data"
+msgstr "Risparmio dati"
+
+#: package/contents/ui/config.qml:253
+msgid ""
+"“Best” downloads the original when it is within 25 MB, otherwise the largest "
+"version that is; it is also the file “Save a Copy to Pictures” hands you. "
+"“Save data” downloads just enough to cover your screen, often a quarter of "
+"the size, though a few pictures come out softer. Either way, pictures too "
+"small for the screen are skipped, and so are those so tall or so wide that "
+"less than a third would be visible."
+msgstr ""
+"«Massima» scarica l'originale se non supera i 25 MB, altrimenti la versione "
+"più grande che ci rientra; è anche il file che ottieni salvandone una copia "
+"in Immagini. «Risparmio dati» scarica solo quanto basta a coprire lo "
+"schermo, spesso un quarto del peso, ma qualche immagine risulta meno nitida. "
+"In entrambi i casi vengono scartate le immagini troppo piccole per lo "
+"schermo e quelle così alte o così larghe che se ne vedrebbe meno di un terzo."
+
+#: package/contents/ui/config.qml:261
+msgid "When to change wallpaper"
+msgstr "Quando cambiare sfondo"
+
+#: package/contents/ui/config.qml:267
+msgid "Mode:"
+msgstr "Modalità:"
+
+#: package/contents/ui/config.qml:271
+msgid "Rotate on a schedule"
+msgstr "Ruota a intervalli regolari"
+
+#: package/contents/ui/config.qml:272
+msgid "Only when a new image is published"
+msgstr "Solo quando viene pubblicata una nuova immagine"
+
+#: package/contents/ui/config.qml:273
+msgid "Manually, from the desktop menu"
+msgstr "Manualmente, dal menu del desktop"
+
+#: package/contents/ui/config.qml:280
+msgid "Change every:"
+msgstr "Cambia ogni:"
+
+#: package/contents/ui/config.qml:290
+msgctxt "@item:inlistbox Very short interval, for trying the wallpaper out"
+msgid "5 seconds (for testing)"
+msgstr "5 secondi (per prova)"
+
+#: package/contents/ui/config.qml:291
+msgid "30 seconds"
+msgstr "30 secondi"
+
+#: package/contents/ui/config.qml:292
+msgid "1 minute"
+msgstr "1 minuto"
+
+#: package/contents/ui/config.qml:293
+msgid "5 minutes"
+msgstr "5 minuti"
+
+#: package/contents/ui/config.qml:294
+msgid "15 minutes"
+msgstr "15 minuti"
+
+#: package/contents/ui/config.qml:295
+msgid "30 minutes"
+msgstr "30 minuti"
+
+#: package/contents/ui/config.qml:296
+msgid "1 hour"
+msgstr "1 ora"
+
+#: package/contents/ui/config.qml:297
+msgid "3 hours"
+msgstr "3 ore"
+
+#: package/contents/ui/config.qml:298
+msgid "6 hours"
+msgstr "6 ore"
+
+#: package/contents/ui/config.qml:299
+msgid "12 hours"
+msgstr "12 ore"
+
+#: package/contents/ui/config.qml:300
+msgid "1 day"
+msgstr "1 giorno"
+
+#: package/contents/ui/config.qml:301
+msgid "1 week"
+msgstr "1 settimana"
+
+#: package/contents/ui/config.qml:309
+msgid ""
+"Rotating moves through the images already fetched, so a short interval costs "
+"one download per change and does not re-query the sources. They are checked "
+"for new releases separately, every three hours. You can also advance by hand "
+"at any time: right click the desktop and pick “Next Wallpaper Image”."
+msgstr ""
+"La rotazione scorre tra le immagini già elencate, quindi un intervallo breve "
+"comporta un solo download per cambio e non interroga di nuovo le sorgenti, "
+"che vengono controllate a parte ogni tre ore. Puoi avanzare manualmente in "
+"qualsiasi momento: clic destro sul desktop e scegli «Immagine di sfondo "
+"successiva»."
+
+#: package/contents/ui/config.qml:316
+msgid "Next image:"
+msgstr "Prossima immagine:"
+
+#: package/contents/ui/config.qml:322
+msgid "Most recent image not shown yet"
+msgstr "Immagine più recente non ancora mostrata"
+
+#: package/contents/ui/config.qml:323
+msgid "A random image"
+msgstr "Un'immagine casuale"
+
+#: package/contents/ui/config.qml:331
+msgid "New releases:"
+msgstr "Nuove pubblicazioni:"
+
+#: package/contents/ui/config.qml:332
+msgid "Switch as soon as a source publishes a new image"
+msgstr "Cambia sfondo appena una sorgente pubblica una nuova immagine"
+
+#: package/contents/ui/config.qml:341
+msgid "Appearance"
+msgstr "Aspetto"
+
+#: package/contents/ui/config.qml:347
+msgctxt "@label:listbox"
+msgid "Positioning:"
+msgstr "Posizionamento:"
+
+#: package/contents/ui/config.qml:351
+msgctxt "@item:inlistbox"
+msgid "Scaled and cropped"
+msgstr "Scalato e ritagliato"
+
+#: package/contents/ui/config.qml:352
+msgctxt "@item:inlistbox"
+msgid "Scaled, keep proportions"
+msgstr "Scalato, mantieni proporzioni"
+
+#: package/contents/ui/config.qml:353
+msgctxt "@item:inlistbox"
+msgid "Centered"
+msgstr "Centrato"
+
+#: package/contents/ui/config.qml:361
+msgid "Background:"
+msgstr "Sfondo:"
+
+#: package/contents/ui/config.qml:362
+msgid "Fill empty areas with a blurred copy"
+msgstr "Riempi le aree vuote con una copia sfocata"
+
+#: package/contents/ui/config.qml:369
+msgctxt "@label:chooser"
+msgid "Background color:"
+msgstr "Colore di sfondo:"
+
+#: package/contents/ui/config.qml:370
+msgctxt "@title:window"
+msgid "Select Background Color"
+msgstr "Seleziona colore di sfondo"
+
+#: package/contents/ui/config.qml:374
+msgid "Caption:"
+msgstr "Didascalia:"
+
+#: package/contents/ui/config.qml:379
+msgid "Caption"
+msgstr "Didascalia"
+
+#: package/contents/ui/config.qml:384
+msgid "None"
+msgstr "Nessuna"
+
+#: package/contents/ui/config.qml:385
+msgid "Title and credit"
+msgstr "Titolo e crediti"
+
+#: package/contents/ui/config.qml:386
+msgid "Full details"
+msgstr "Tutti i dettagli"
+
+#: package/contents/ui/config.qml:399
+msgid "Caption position"
+msgstr "Posizione didascalia"
+
+#: package/contents/ui/config.qml:404
+msgid "Bottom left"
+msgstr "In basso a sinistra"
+
+#: package/contents/ui/config.qml:405
+msgid "Bottom right"
+msgstr "In basso a destra"
+
+#: package/contents/ui/config.qml:406
+msgid "Top left"
+msgstr "In alto a sinistra"
+
+#: package/contents/ui/config.qml:407
+msgid "Top right"
+msgstr "In alto a destra"
+
+#: package/contents/ui/config.qml:419
+msgid "Advanced"
+msgstr "Avanzate"
+
+#: package/contents/ui/config.qml:426
+msgid "Last checked:"
+msgstr "Ultimo controllo:"
+
+#: package/contents/ui/config.qml:431
+msgid "Refresh requested…"
+msgstr "Aggiornamento richiesto…"
+
+#: package/contents/ui/config.qml:435
+msgid "Check Now"
+msgstr "Controlla ora"
+
+#: package/contents/ui/config.qml:449
+msgid "Apply your changes first"
+msgstr "Prima applica le modifiche"
+
+#: package/contents/ui/config.qml:455
 msgid "Metered networks:"
 msgstr "Reti a consumo:"
 
-#: package/contents/ui/config.qml:413
+#: package/contents/ui/config.qml:461
 msgid "Pause automatic downloads on metered connections"
 msgstr "Sospendi i download automatici su connessioni a consumo"
 
-#: package/contents/ui/config.qml:419
+#: package/contents/ui/config.qml:467
 msgid ""
 "Checks NetworkManager before automatic polls and rotations, skipping "
 "downloads on mobile hotspots or metered links. Manual switches from the "
@@ -344,225 +363,114 @@ msgstr ""
 "evitando i download su hotspot mobili o reti a consumo. I cambi manuali dal "
 "menu del desktop continuano a funzionare."
 
-#: package/contents/ui/config.qml:425
+#: package/contents/ui/config.qml:473
 msgid "Keep on disk:"
 msgstr "Conserva su disco:"
 
-#: package/contents/ui/config.qml:429
+#: package/contents/ui/config.qml:478
 msgid "%1 image"
 msgid_plural "%1 images"
 msgstr[0] "%1 immagine"
 msgstr[1] "%1 immagini"
 
-#: package/contents/ui/config.qml:437
-msgid "Appearance"
-msgstr "Aspetto"
-
-#: package/contents/ui/config.qml:442
-msgctxt "@label:listbox"
-msgid "Positioning:"
-msgstr "Posizionamento:"
-
-#: package/contents/ui/config.qml:446
-msgctxt "@item:inlistbox"
-msgid "Scaled and cropped"
-msgstr "Scalato e ritagliato"
-
-#: package/contents/ui/config.qml:447
-msgctxt "@item:inlistbox"
-msgid "Scaled"
-msgstr "Scalato"
-
-#: package/contents/ui/config.qml:448
-msgctxt "@item:inlistbox"
-msgid "Scaled, keep proportions"
-msgstr "Scalato, mantieni proporzioni"
-
-#: package/contents/ui/config.qml:449
-msgctxt "@item:inlistbox"
-msgid "Centered"
-msgstr "Centrato"
-
-#: package/contents/ui/config.qml:450
-msgctxt "@item:inlistbox"
-msgid "Tiled"
-msgstr "Affiancato"
-
-#: package/contents/ui/config.qml:458
-msgid "Background:"
-msgstr "Sfondo:"
-
-#: package/contents/ui/config.qml:459
-msgid "Fill empty areas with a blurred copy"
-msgstr "Riempi le aree vuote con una copia sfocata"
-
-#: package/contents/ui/config.qml:465
-msgctxt "@label:chooser"
-msgid "Background color:"
-msgstr "Colore di sfondo:"
-
-#: package/contents/ui/config.qml:466
-msgctxt "@title:window"
-msgid "Select Background Color"
-msgstr "Seleziona colore di sfondo"
-
-#: package/contents/ui/config.qml:471
-msgid "Caption:"
-msgstr "Didascalia:"
-
-#: package/contents/ui/config.qml:472
-msgid "Show the image title and credit on the desktop"
-msgstr "Mostra titolo e crediti dell'immagine sul desktop"
-
-#: package/contents/ui/config.qml:477
-msgid "Include a short description of the subject"
-msgstr "Includi una breve descrizione del soggetto"
-
 #: package/contents/ui/config.qml:483
-msgid "Include the telescope instrument (e.g. NIRCam, MIRI, WFC3)"
-msgstr "Includi lo strumento del telescopio (es. NIRCam, MIRI, WFC3)"
-
-#: package/contents/ui/config.qml:489
-msgid "Caption position:"
-msgstr "Posizione didascalia:"
-
-#: package/contents/ui/config.qml:494
-msgid "Bottom left"
-msgstr "In basso a sinistra"
-
-#: package/contents/ui/config.qml:495
-msgid "Bottom right"
-msgstr "In basso a destra"
-
-#: package/contents/ui/config.qml:496
-msgid "Top left"
-msgstr "In alto a sinistra"
-
-#: package/contents/ui/config.qml:497
-msgid "Top right"
-msgstr "In alto a destra"
-
-#: package/contents/ui/config.qml:507
-msgid "Status & cache"
-msgstr "Stato e cache"
-
-#: package/contents/ui/config.qml:511
-msgid "Last updated:"
-msgstr "Ultimo aggiornamento:"
-
-#: package/contents/ui/config.qml:520
-msgid "Last checked:"
-msgstr "Ultimo controllo:"
-
-#: package/contents/ui/config.qml:524
-msgid "Refresh requested…"
-msgstr "Aggiornamento richiesto…"
-
-#: package/contents/ui/config.qml:528
-msgid "Check Now"
-msgstr "Controlla ora"
-
-#: package/contents/ui/config.qml:542
 msgid "Seen history:"
 msgstr "Cronologia viste:"
 
-#: package/contents/ui/config.qml:550
+#: package/contents/ui/config.qml:492
 msgid "%1 image shown"
 msgid_plural "%1 images shown"
 msgstr[0] "%1 immagine mostrata"
 msgstr[1] "%1 immagini mostrate"
 
-#: package/contents/ui/config.qml:554
+#: package/contents/ui/config.qml:496
 msgid "Reset History"
 msgstr "Azzera cronologia"
 
-#: package/contents/ui/config.qml:562
+#: package/contents/ui/config.qml:504
 msgid "History cleared"
 msgstr "Cronologia azzerata"
 
-#: package/contents/ui/config.qml:569
+#: package/contents/ui/config.qml:511
 msgid "Downloaded images:"
 msgstr "Immagini scaricate:"
 
-#: package/contents/ui/config.qml:580
+#: package/contents/ui/config.qml:523
 msgid "Local disk cache unavailable (streaming directly)"
 msgstr "Cache su disco non disponibile (streaming diretto)"
 
-#: package/contents/ui/config.qml:583
+#: package/contents/ui/config.qml:526
 msgid "Empty (~/.cache/webbscreen)"
 msgstr "Vuota (~/.cache/webbscreen)"
 
-#: package/contents/ui/config.qml:587
+#: package/contents/ui/config.qml:530
 msgid "%1 image (%2) in ~/.cache/webbscreen"
 msgid_plural "%1 images (%2) in ~/.cache/webbscreen"
 msgstr[0] "%1 immagine (%2) in ~/.cache/webbscreen"
 msgstr[1] "%1 immagini (%2) in ~/.cache/webbscreen"
 
-#: package/contents/ui/config.qml:592
+#: package/contents/ui/config.qml:535
 msgid "Stored in ~/.cache/webbscreen"
 msgstr "Salvate in ~/.cache/webbscreen"
 
-#: package/contents/ui/config.qml:597
+#: package/contents/ui/config.qml:540
 msgid "Empty Cache"
 msgstr "Svuota cache"
 
-#: package/contents/ui/config.qml:604
+#: package/contents/ui/config.qml:547
 msgid "Cache emptied (images on screen are kept)"
 msgstr "Cache svuotata (le immagini a schermo restano)"
 
-#: package/contents/ui/config.qml:606
+#: package/contents/ui/config.qml:549
 msgid "Could not empty the cache"
 msgstr "Impossibile svuotare la cache"
 
-#: package/contents/ui/main.qml:536
+#: package/contents/ui/main.qml:558
 msgid "No images found"
 msgstr "Nessuna immagine trovata"
 
-#: package/contents/ui/main.qml:659
+#: package/contents/ui/main.qml:685
 msgid "No usable image variant found"
 msgstr "Nessuna variante utilizzabile trovata"
 
-#: package/contents/ui/main.qml:819
+#: package/contents/ui/main.qml:931
 msgid "Already saved in Pictures"
 msgstr "Già salvata in Immagini"
 
-#: package/contents/ui/main.qml:820
+#: package/contents/ui/main.qml:932
 msgid "Saved copy to Pictures"
 msgstr "Copia salvata in Immagini"
 
-#: package/contents/ui/main.qml:825
+#: package/contents/ui/main.qml:937
 msgid "Could not save copy"
 msgstr "Impossibile salvare la copia"
 
-#: package/contents/ui/main.qml:840
+#: package/contents/ui/main.qml:952
 msgid "Previous Wallpaper Image"
 msgstr "Immagine di sfondo precedente"
 
-#: package/contents/ui/main.qml:846
+#: package/contents/ui/main.qml:958
 msgid "Next Wallpaper Image"
 msgstr "Immagine di sfondo successiva"
 
-#: package/contents/ui/main.qml:853
+#: package/contents/ui/main.qml:965
 msgctxt "@action:inmenu Placeholder is the title of the image"
 msgid "About “%1”"
 msgstr "Informazioni su «%1»"
 
-#: package/contents/ui/main.qml:854
+#: package/contents/ui/main.qml:966
 msgctxt "@action:inmenu"
 msgid "About This Image"
 msgstr "Informazioni su questa immagine"
 
-#: package/contents/ui/main.qml:860
+#: package/contents/ui/main.qml:972
 msgid "Open Wallpaper Image"
 msgstr "Apri immagine di sfondo"
 
-#: package/contents/ui/main.qml:866
+#: package/contents/ui/main.qml:978
 msgid "Save a Copy to Pictures"
 msgstr "Salva una copia in Immagini"
 
-#: package/contents/ui/main.qml:1072
+#: package/contents/ui/main.qml:1205
 msgid "Timed out while fetching an image"
 msgstr "Tempo scaduto durante il recupero dell'immagine"
-
-#~ msgid "Cache emptied"
-#~ msgstr "Cache svuotata"

@@ -65,17 +65,28 @@ function isImageFunction() {
         + "image/*) return 0;; *) return 1;; esac; }; ";
 }
 
+/// Same limit as MAX_CROP in sources.js: a picture filling the screen may lose
+/// at most two thirds to the crop.
+var MAX_CROP = 3;
+
 function largeEnoughFunction(floor) {
     if (!floor) {
         return "large_enough() { return 0; }; ";
     }
+    const width = Math.floor(floor.width);
+    const height = Math.floor(floor.height);
     const join = floor.fillsScreen ? " && " : " || ";
     return "large_enough() { "
         + "command -v file >/dev/null 2>&1 || return 0; "
         + "d=$(file -b -- \"$1\" 2>/dev/null | grep -oE '[0-9]{2,} ?x ?[0-9]{2,}' | tail -n 1 | tr -d ' '); "
         + "[ -n \"$d\" ] || return 0; "
-        + "[ $((${d%x*} + 2)) -ge " + Math.floor(floor.width) + " ]" + join
-        + "[ $((${d#*x} + 2)) -ge " + Math.floor(floor.height) + " ]; }; ";
+        + "w=${d%x*}; h=${d#*x}; "
+        + (floor.fillsScreen
+            ? "[ $((w * " + height * MAX_CROP + ")) -ge $((h * " + width + ")) ] || return 1; "
+              + "[ $((h * " + width * MAX_CROP + ")) -ge $((w * " + height + ")) ] || return 1; "
+            : "")
+        + "[ $((w + 2)) -ge " + width + " ]" + join
+        + "[ $((h + 2)) -ge " + height + " ]; }; ";
 }
 
 /**
@@ -273,5 +284,9 @@ function cacheStem(entryId) {
 /// Cache file name for an entry, derived from its id and the chosen variant.
 function cacheFileName(entryId, url) {
     const ext = String(url).match(/\.(jpe?g|png|tiff?|webp)(?:[?#]|$)/i);
+    // NASA's rendition service turns TIFF masters into JPEG.
+    if (ext && /^tif/i.test(ext[1]) && /\/dynamicimage\//.test(url)) {
+        return cacheStem(entryId) + ".jpg";
+    }
     return cacheStem(entryId) + (ext ? "." + ext[1].toLowerCase() : ".jpg");
 }
